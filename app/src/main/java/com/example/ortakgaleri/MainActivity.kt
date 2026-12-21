@@ -126,9 +126,14 @@ private fun OrtakGaleriRoot(viewModel: MainViewModel = hiltViewModel()) {
                     onLoginGuest = viewModel::loginAsGuest
                 )
             } else if (selectedSpace == null) {
+                val visibleSpaces = if (session.role.canManageFolders) {
+                    state.spaces
+                } else {
+                    state.spaces.filter { state.joinedSpaceIds.contains(it.id) }
+                }
                 SpacesTab(
                     session = session,
-                    spaces = state.spaces,
+                    spaces = visibleSpaces,
                     onSelectSpace = viewModel::selectSpace,
                     onCreateFolder = viewModel::createFolder,
                     onCreateEvent = viewModel::createEvent,

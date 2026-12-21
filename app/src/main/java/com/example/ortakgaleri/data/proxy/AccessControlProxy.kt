@@ -64,9 +64,16 @@ class RealGalleryActions(
             targetAlbumId = albumId,
             uploaderId = session.userId,
             policy = space.storagePolicy,
-            now = clock.now()
+            now = clock.now(),
+            exifSummary = mapOf("Yükleyen" to session.displayName)
         )
-        val result = uploader.upload(photo, ctx)
+        val enrichedPhoto = photo.copy(
+            exifTags = linkedMapOf<String, String>().apply {
+                putAll(photo.exifTags)
+                put("Yükleyen", session.displayName)
+            }
+        )
+        val result = uploader.upload(enrichedPhoto, ctx)
         val targetAlbum = space.rootAlbum.findAlbum(albumId) ?: space.rootAlbum
         targetAlbum.add(result.mediaItem)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

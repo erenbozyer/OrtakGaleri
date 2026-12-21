@@ -308,13 +308,21 @@ fun GalleryTab(
                         )
                     }
                     Text(
+                        "Yükleyen: ${previewMedia.uploaderDisplayName()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
                         "${previewMedia.widthPx}x${previewMedia.heightPx} • ${String.format("%.1f MB", previewMedia.sizeBytes / 1_000_000.0)}",
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (previewMedia.exifSummary.isNotEmpty()) {
-                        previewMedia.exifSummary.forEach { (k, v) ->
-                            Text("$k: $v", style = MaterialTheme.typography.bodySmall)
-                        }
+                        previewMedia.exifSummary
+                            .filterKeys { it != "Yükleyen" }
+                            .forEach { (k, v) ->
+                                Text("$k: $v", style = MaterialTheme.typography.bodySmall)
+                            }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ReactionFlyweightFactory.all().forEach { r ->
@@ -370,8 +378,9 @@ private fun PhotoGridCard(
                     .aspectRatio(1f)
             ) {
                 if (media.thumbnailUrl.startsWith("http")) {
+                    val previewUrl = if (media.thumbnailUrl.endsWith(".webp")) media.originalUrl else media.thumbnailUrl
                     AsyncImage(
-                        model = media.thumbnailUrl,
+                        model = previewUrl,
                         contentDescription = media.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -403,6 +412,13 @@ private fun PhotoGridCard(
                     media.name,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "Yükleyen: ${media.uploaderDisplayName()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

@@ -30,6 +30,9 @@ data class MediaItem(
     val heightPx: Int = 1080,
     val colorSeed: Int = 0
 ) : GalleryNode {
+    fun uploaderDisplayName(): String =
+        exifSummary["Yükleyen"]?.takeIf { it.isNotBlank() } ?: uploaderId
+
     override fun mediaCount(): Int = 1
     override fun totalSizeBytes(): Long = sizeBytes
     override fun flattenMedia(): List<MediaItem> = listOf(this)

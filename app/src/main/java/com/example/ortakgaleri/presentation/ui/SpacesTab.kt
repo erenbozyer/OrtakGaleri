@@ -104,7 +104,8 @@ fun SpacesTab(
         if (spaces.isEmpty()) {
             item {
                 Text(
-                    "Henüz klasör yok.",
+                    if (session.role.canManageFolders) "Henüz klasör yok. Yukarıdan yeni klasör veya etkinlik oluşturabilirsiniz."
+                    else "Henüz katıldığınız bir galeri yok. Yukarıya 6 haneli davet kodunu yazarak katılabilirsiniz.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -75,7 +75,7 @@ class ExifExtractingUploader(
 }
 
 /**
- * Decorator 2: Generates and uploads lightweight (~50KB) preview thumbnail.
+ * Decorator 2: Generates and uploads a valid scaled JPEG preview thumbnail.
  */
 class ThumbnailUploader(
     private val inner: MediaUploader,
@@ -83,10 +83,9 @@ class ThumbnailUploader(
     private val traceRecorder: PatternTraceRecorder? = null
 ) : MediaUploader {
     override suspend fun upload(photo: LocalPhoto, ctx: UploadContext): UploadResult {
-        val thumbSize = photo.bytes.size.coerceAtMost(512)
-        val thumbBytes = photo.bytes.copyOfRange(0, thumbSize)
-        val thumbUrl = storage.putThumbnail(ctx.policy.bucket, "${photo.id}-thumb.webp", thumbBytes)
-        ctx.trace += "ThumbnailUploader: WebP önizleme üretildi ($thumbSize B)"
+        val thumbBytes = createThumbnailBytes(photo.bytes)
+        val thumbUrl = storage.putThumbnail(ctx.policy.bucket, "${photo.id}-thumb.jpg", thumbBytes)
+        ctx.trace += "ThumbnailUploader: JPEG önizleme üretildi (${thumbBytes.size} B)"
         traceRecorder?.record(
             timestamp = ctx.now,
             patternName = "Decorator",
@@ -94,6 +93,32 @@ class ThumbnailUploader(
             detail = "Hafif önizleme üretildi -> $thumbUrl"
         )
         return inner.upload(photo, ctx.copy(thumbnailUrl = thumbUrl))
+    }
+
+    private fun createThumbnailBytes(source: ByteArray): ByteArray {
+        return runCatching {
+            val decoded = android.graphics.BitmapFactory.decodeByteArray(source, 0, source.size)
+                ?: return source
+            val maxDim = 480
+            val scale = minOf(
+                maxDim.toFloat() / decoded.width.coerceAtLeast(1),
+                maxDim.toFloat() / decoded.height.coerceAtLeast(1),
+                1f
+            )
+            val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+            } else {
+                decoded
+            }
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, out)
+            if (scaled !== decoded) scaled.recycle()
+            decoded.recycle()
+            val result = out.toByteArray()
+            if (result.isNotEmpty()) result else source
+        }.getOrDefault(source)
     }
 }
 

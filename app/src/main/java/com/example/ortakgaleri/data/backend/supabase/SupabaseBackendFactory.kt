@@ -70,7 +70,7 @@ class SupabaseMediaStorage(
 
     private suspend fun uploadObject(objectPath: String, bytes: ByteArray, contentType: String): String =
         withContext(Dispatchers.IO) {
-            val cleanPath = objectPath.replace(" ", "_")
+            val cleanPath = objectPath.replace(Regex("[^a-zA-Z0-9._/-]"), "_")
             val url = "$supabaseUrl/storage/v1/object/$bucketName/$cleanPath"
             val req = Request.Builder()
                 .url(url)

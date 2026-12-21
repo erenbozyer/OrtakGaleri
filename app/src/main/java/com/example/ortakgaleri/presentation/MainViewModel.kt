@@ -41,6 +41,7 @@ import javax.inject.Inject
 data class MainUiState(
     val session: UserSession? = null,
     val spaces: List<Space> = emptyList(),
+    val joinedSpaceIds: Set<String> = emptySet(),
     val selectedSpaceId: String? = null,
     val selectedAlbumId: String? = null,
     val commandEntries: List<CommandEntry> = emptyList(),
@@ -135,7 +136,7 @@ class MainViewModel @Inject constructor(
         }
         val adminName = name.trim().ifBlank { "Yönetici" }
         sessionManager.login(UserSession("user-admin", adminName, Role.ADMIN))
-        _uiState.update { it.copy(selectedSpaceId = null, selectedAlbumId = null) }
+        _uiState.update { it.copy(selectedSpaceId = null, selectedAlbumId = null, joinedSpaceIds = emptySet()) }
         refreshSpaces()
     }
 
@@ -148,10 +149,14 @@ class MainViewModel @Inject constructor(
             if (trimmedCode.isNotEmpty()) {
                 val space = spaceRepository.findByJoinCode(trimmedCode)
                 if (space != null) {
+                    _uiState.update { it.copy(joinedSpaceIds = setOf(space.id)) }
                     selectSpace(space.id)
                 } else {
-                    showMessage("'$trimmedCode' kodlu klasör bulunamadı, tüm klasörler listeleniyor.", isError = true)
+                    _uiState.update { it.copy(joinedSpaceIds = emptySet()) }
+                    showMessage("'$trimmedCode' kodlu galeri bulunamadı. Doğru kodu girerek katılabilirsiniz.", isError = true)
                 }
+            } else {
+                _uiState.update { it.copy(joinedSpaceIds = emptySet()) }
             }
         }
     }
@@ -160,6 +165,7 @@ class MainViewModel @Inject constructor(
         sessionManager.logout()
         _uiState.update {
             it.copy(
+                joinedSpaceIds = emptySet(),
                 selectedSpaceId = null,
                 selectedAlbumId = null,
                 previewMedia = null,
@@ -188,12 +194,21 @@ class MainViewModel @Inject constructor(
     }
 
     fun joinByCode(code: String) {
-        val space = spaceRepository.findByJoinCode(code.trim())
-        if (space == null) {
-            showMessage("'$code' koduna ait klasör bulunamadı.", isError = true)
+        val trimmed = code.trim()
+        if (trimmed.isEmpty()) {
+            showMessage("Lütfen 6 haneli davet kodunu girin.", isError = true)
             return
         }
-        selectSpace(space.id)
+        viewModelScope.launch {
+            runCatching { spaceRepository.syncFromRemote() }
+            val space = spaceRepository.findByJoinCode(trimmed)
+            if (space == null) {
+                showMessage("'$trimmed' koduna ait galeri bulunamadı.", isError = true)
+                return@launch
+            }
+            _uiState.update { it.copy(joinedSpaceIds = it.joinedSpaceIds + space.id) }
+            selectSpace(space.id)
+        }
     }
 
     fun createFolder(name: String, temporary72h: Boolean) {
