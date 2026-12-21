@@ -1,0 +1,130 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+interface GalleryNode <<Component>> {
+  +id: String
+  +name: String
+  +mediaCount(): Int
+  +totalSizeBytes(): Long
+  +flattenMedia(): List<MediaItem>
+}
+
+class MediaItem <<Leaf>> {
+  +id: String
+  +name: String
+  +sizeBytes: Long
+  +thumbnailUrl: String
+  +originalUrl: String
+  +downloadCount: Int
+  +reactions: List<Reaction>
+  +mediaCount(): Int
+  +totalSizeBytes(): Long
+}
+
+class Album <<Composite>> {
+  -children: MutableList<GalleryNode>
+  +add(node: GalleryNode)
+  +remove(nodeId: String): Boolean
+  +findAlbum(albumId: String): Album?
+  +mediaCount(): Int
+  +totalSizeBytes(): Long
+}
+
+GalleryNode <|.. MediaItem
+GalleryNode <|.. Album
+Album o--> "*" GalleryNode : children
+
+interface Space {
+  +id: String
+  +name: String
+  +joinCode: String
+  +rootAlbum: Album
+  +storagePolicy: StoragePolicy
+}
+
+class Folder
+class Event {
+  +startsAt: Instant
+  +endsAt: Instant
+  +state: EventState
+  +allowGuestUpload: Boolean
+}
+
+Space <|.. Folder
+Space <|.. Event
+Space *--> "1" Album : rootAlbum
+
+class SpaceFactory <<Factory Method>> {
+  +createFolder(...): Folder
+  +createEvent(configure): Event
+}
+
+class EventBuilder <<Builder>> {
+  +name(value: String): EventBuilder
+  +startsAt(value: Instant): EventBuilder
+  +endsAt(value: Instant): EventBuilder
+  +storagePolicy(value: StoragePolicy): EventBuilder
+  +build(): Event
+}
+
+SpaceFactory ..> Folder : creates
+SpaceFactory ..> EventBuilder : uses
+EventBuilder ..> Event : builds
+
+interface EventState <<State>> {
+  +name: String
+  +canUpload(): Boolean
+  +canDownload(): Boolean
+  +canView(): Boolean
+  +next(now: Instant, startsAt: Instant, endsAt: Instant): EventState
+}
+
+class ScheduledState <<ConcreteState>>
+class ActiveState <<ConcreteState>>
+class EndedState <<ConcreteState>>
+class ExpiredState <<ConcreteState>>
+
+Event --> "1" EventState : state
+EventState <|.. ScheduledState
+EventState <|.. ActiveState
+EventState <|.. EndedState
+EventState <|.. ExpiredState
+
+class FolderChannel <<Subject>> {
+  -observers: Set<FolderObserver>
+  +subscribe(observer: FolderObserver)
+  +unsubscribe(observer: FolderObserver)
+  +publish(event: GalleryDomainEvent)
+}
+
+interface FolderObserver <<Observer>> {
+  +onEvent(event: GalleryDomainEvent)
+}
+
+class MainViewModel <<ConcreteObserver>>
+
+FolderChannel o--> "*" FolderObserver
+FolderObserver <|.. MainViewModel
+
+class ReactionFlyweightFactory <<FlyweightFactory>> {
+  -pool: HashMap<String, ReactionType>
+  +get(code: String): ReactionType
+  +all(): List<ReactionType>
+}
+
+class ReactionType <<Flyweight>> {
+  +code: String
+  +emoji: String
+  +label: String
+}
+
+class Reaction {
+  +userId: String
+  +type: ReactionType
+  +createdAt: Instant
+}
+
+ReactionFlyweightFactory --> "*" ReactionType : shares
+Reaction --> "1" ReactionType
+MediaItem o--> "*" Reaction
+@enduml

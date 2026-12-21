@@ -1,0 +1,21 @@
+@startuml
+package "Android Uygulaması (com.example.ortakgaleri)" {
+  [Presentation\n(Jetpack Compose + MainViewModel)] as UI
+  [Domain\n(Saf Kotlin: Composite, State, Strategy,\nCommand, Observer, Builder/Factory, Flyweight)] as Domain
+  [Data\n(Decorator, Proxy, Facade,\nBackendFactory + FakeBackendFactory)] as Data
+  [Platform\n(AndroidExifReader)] as Platform
+}
+
+cloud "GitHub Actions CI" {
+  [testDebugUnitTest + assembleDebug\n-> app-debug.apk] as CI
+}
+
+database "Gelecek Çalışma\n(Supabase Adapter)" as Supabase
+
+UI --> Domain
+UI --> Data
+UI --> Platform
+Data --> Domain
+Data ..> Supabase : <<future BackendFactory>>
+CI ..> UI : builds APK
+@enduml

@@ -1,0 +1,105 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+interface MediaUploader <<Component>> {
+  +upload(photo: LocalPhoto, ctx: UploadContext): UploadResult
+}
+
+class RawUploader <<ConcreteComponent>>
+class ExifExtractingUploader <<Decorator>>
+class ThumbnailUploader <<Decorator>>
+class RetryUploader <<Decorator>>
+
+MediaUploader <|.. RawUploader
+MediaUploader <|.. ExifExtractingUploader
+MediaUploader <|.. ThumbnailUploader
+MediaUploader <|.. RetryUploader
+ExifExtractingUploader o--> "1" MediaUploader : inner
+ThumbnailUploader o--> "1" MediaUploader : inner
+RetryUploader o--> "1" MediaUploader : inner
+
+interface StoragePolicy <<Strategy>> {
+  +bucket: String
+  +expiresAt(uploadedAt: Instant): Instant?
+}
+class Temporary72hPolicy <<ConcreteStrategy>>
+class PermanentArchivePolicy <<ConcreteStrategy>>
+StoragePolicy <|.. Temporary72hPolicy
+StoragePolicy <|.. PermanentArchivePolicy
+
+interface QualityCheck <<Strategy>> {
+  +analyze(batch: List<LocalPhoto>, existing: List<MediaItem>): List<QualityIssue>
+}
+class DuplicateNameOrSizeCheck <<ConcreteStrategy>>
+class MinResolutionCheck <<ConcreteStrategy>>
+class CompositeQualityCheck <<ConcreteStrategy>>
+QualityCheck <|.. DuplicateNameOrSizeCheck
+QualityCheck <|.. MinResolutionCheck
+QualityCheck <|.. CompositeQualityCheck
+
+interface EngagementScorer <<Strategy>> {
+  +score(item: MediaItem): Int
+}
+class WeightedEngagementScorer <<ConcreteStrategy>>
+class ReactionFirstScorer <<ConcreteStrategy>>
+EngagementScorer <|.. WeightedEngagementScorer
+EngagementScorer <|.. ReactionFirstScorer
+
+interface GalleryActions <<Subject>> {
+  +createSubAlbum(...)
+  +uploadPhoto(...)
+  +deleteMedia(...)
+  +downloadOriginal(...)
+  +addReaction(...)
+}
+class RealGalleryActions <<RealSubject>>
+class AccessControlProxy <<ProtectionProxy>>
+class OriginalMediaProxyManager <<Virtual+CachingProxy>> {
+  -cache: ConcurrentHashMap<String, ByteArray>
+  +isCached(mediaId: String): Boolean
+  +loadOriginalBytes(item: MediaItem): ByteArray
+}
+
+GalleryActions <|.. RealGalleryActions
+GalleryActions <|.. AccessControlProxy
+AccessControlProxy o--> "1" GalleryActions : delegate
+RealGalleryActions --> "1" OriginalMediaProxyManager
+RealGalleryActions --> "1" MediaUploader
+
+interface Command <<Command>> {
+  +id: String
+  +title: String
+  +execute()
+  +cancel()
+}
+class UploadCommand <<ConcreteCommand>>
+class DownloadCommand <<ConcreteCommand>>
+class CommandQueue <<Invoker>> {
+  +enqueue(command: Command, delayDuration: Duration): String
+  +cancel(commandId: String): Boolean
+  +retry(commandId: String): Boolean
+}
+Command <|.. UploadCommand
+Command <|.. DownloadCommand
+CommandQueue o--> "*" Command
+
+class TransferFacade <<Facade>> {
+  +checkQuality(...)
+  +enqueueUpload(...)
+  +enqueueDownload(...)
+  +rankTopTen(...)
+}
+TransferFacade --> GalleryActions
+TransferFacade --> CommandQueue
+TransferFacade --> QualityCheck
+TransferFacade --> EngagementScorer
+
+interface BackendFactory <<AbstractFactory>> {
+  +auth(): AuthService
+  +storage(): MediaStorage
+  +realtime(): RealtimeChannel
+  +remote(): RemoteDataSource
+}
+class FakeBackendFactory <<ConcreteFactory>>
+BackendFactory <|.. FakeBackendFactory
+@enduml

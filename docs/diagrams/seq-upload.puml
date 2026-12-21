@@ -1,0 +1,41 @@
+@startuml
+actor "Kullanıcı" as User
+participant "MainViewModel" as VM
+participant "TransferFacade" as Facade
+participant "QualityCheck" as QC
+participant "AccessControlProxy" as Proxy
+participant "RealGalleryActions" as Real
+participant "RetryUploader" as Retry
+participant "ThumbnailUploader" as Thumb
+participant "ExifExtractingUploader" as Exif
+participant "RawUploader" as Raw
+participant "FolderChannel" as Channel
+
+User -> VM : Fotoğraf seç / Örnek yükle
+VM -> Facade : checkQuality(spaceId, photos)
+Facade -> QC : analyze(batch, existing)
+QC --> Facade : issues[]
+alt Uyarı varsa
+  Facade --> VM : QualityIssue listesi (onay istenir)
+end
+
+VM -> Proxy : uploadPhoto(spaceId, albumId, photo)
+Proxy -> Proxy : Role & EventState kontrolü
+alt İzin yoksa
+  Proxy --> VM : AccessDeniedException
+else İzin varsa
+  Proxy -> Real : uploadPhoto(...)
+  Real -> Retry : upload(photo, ctx)
+  Retry -> Thumb : upload(photo, ctx)
+  Thumb -> Exif : upload(photo, ctx)
+  Exif -> Raw : upload(photo, ctx)
+  Raw --> Exif : UploadResult
+  Exif --> Thumb : UploadResult
+  Thumb --> Retry : UploadResult
+  Retry --> Real : UploadResult
+  Real -> Channel : publish(MediaAdded)
+  Channel --> VM : onEvent(MediaAdded)
+  Real --> Proxy : UploadResult
+  Proxy --> VM : UploadResult
+end
+@enduml

@@ -1,0 +1,25 @@
+@startuml
+[*] --> ScheduledState : EventBuilder.build()\n[now < startsAt]
+[*] --> ActiveState : EventBuilder.build()\n[startsAt <= now < endsAt]
+
+ScheduledState : canUpload() = false
+ScheduledState : canDownload() = false
+ScheduledState : canView() = true
+
+ActiveState : canUpload() = true
+ActiveState : canDownload() = true
+ActiveState : canView() = true
+
+EndedState : canUpload() = false
+EndedState : canDownload() = true
+EndedState : canView() = true
+
+ExpiredState : canUpload() = false
+ExpiredState : canDownload() = false
+ExpiredState : canView() = false
+
+ScheduledState --> ActiveState : next()\n[now >= startsAt]
+ActiveState --> EndedState : next()\n[now >= endsAt]
+EndedState --> ExpiredState : next()\n[now >= endsAt + 72h]\n/ medya temizlenir
+ExpiredState --> [*]
+@enduml

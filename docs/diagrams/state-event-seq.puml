@@ -1,0 +1,24 @@
+@startuml
+actor "Zamanlayıcı / Demo" as Timer
+participant "MutableClock" as Clock
+participant "DefaultSpaceRepository" as Repo
+participant "EventState" as State
+participant "FolderChannel" as Channel
+participant "MainViewModel" as VM
+
+Timer -> Clock : advanceBy(+72h)
+Timer -> Repo : refreshEventStates()
+Repo -> Clock : now()
+Clock --> Repo : currentNow
+Repo -> State : next(now, startsAt, endsAt)
+alt ActiveState -> EndedState
+  State --> Repo : EndedState
+  Repo -> Channel : publish(EventStateChanged)
+  Channel --> VM : onEvent(EventStateChanged)
+else EndedState -> ExpiredState
+  State --> Repo : ExpiredState
+  Repo -> Repo : rootAlbum.remove(medyalar)
+  Repo -> Channel : publish(EventStateChanged)
+  Channel --> VM : onEvent(EventStateChanged)
+end
+@enduml

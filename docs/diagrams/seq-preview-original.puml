@@ -1,0 +1,29 @@
+@startuml
+actor "Kullanıcı" as User
+participant "GalleryTab" as UI
+participant "MainViewModel" as VM
+participant "OriginalMediaProxyManager" as ProxyMgr
+participant "AccessControlProxy" as AccessProxy
+participant "MediaStorage" as Storage
+
+User -> UI : Fotoğraf kartına tıklar
+UI -> VM : openMediaPreview(mediaItem)
+VM -> ProxyMgr : isCached(mediaItem.id)
+ProxyMgr --> VM : false (yalnızca thumbnailurl gösterilir)
+VM --> UI : Önizleme diyaloğu (Orijinal önbellekte değil)
+
+User -> UI : "Orijinali İndir" butonuna tıklar
+UI -> VM : downloadOriginalNow(mediaItem)
+VM -> AccessProxy : downloadOriginal(spaceId, mediaId)
+AccessProxy -> AccessProxy : EventState.canDownload() kontrolü
+AccessProxy -> ProxyMgr : loadOriginalBytes(mediaItem)
+alt İlk istek (Cache Miss)
+  ProxyMgr -> Storage : getOriginal(mediaItem.originalUrl)
+  Storage --> ProxyMgr : ByteArray
+  ProxyMgr -> ProxyMgr : cache[mediaId] = bytes
+else Sonraki istek (Cache Hit)
+  ProxyMgr --> AccessProxy : önbellekten ByteArray
+end
+AccessProxy --> VM : ByteArray
+VM --> UI : "Orijinal önbellekte" + boyut gösterilir
+@enduml
