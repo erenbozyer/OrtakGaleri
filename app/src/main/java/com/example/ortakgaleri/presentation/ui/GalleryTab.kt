@@ -83,13 +83,14 @@ fun GalleryTab(
     session: UserSession,
     space: Space,
     selectedAlbumId: String?,
+    isUploading: Boolean,
     isDownloadingAll: Boolean,
     pendingUpload: Pair<LocalPhoto, List<QualityIssue>>?,
     previewMedia: MediaItem?,
     onBackToSpaces: () -> Unit,
     onSelectAlbum: (String) -> Unit,
     onCreateSubAlbum: (String) -> Unit,
-    onPickDevicePhoto: (Uri) -> Unit,
+    onPickDevicePhotos: (List<Uri>) -> Unit,
     onConfirmPendingUpload: () -> Unit,
     onDismissPendingUpload: () -> Unit,
     onDownloadAll: () -> Unit,
@@ -107,9 +108,9 @@ fun GalleryTab(
     var showSubAlbumDialog by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) onPickDevicePhoto(uri)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)
+    ) { uris ->
+        if (uris.isNotEmpty()) onPickDevicePhotos(uris)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -181,10 +182,26 @@ fun GalleryTab(
                 onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
+                enabled = !isUploading,
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                Text(" Fotoğraf Yükle")
+                if (isUploading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Yükleniyor...", maxLines = 1)
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.AddPhotoAlternate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Fotoğraf Yükle", maxLines = 1)
+                }
             }
 
             if (session.role.canManageFolders) {

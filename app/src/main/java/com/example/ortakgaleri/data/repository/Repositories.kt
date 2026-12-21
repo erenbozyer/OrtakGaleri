@@ -85,6 +85,21 @@ class DefaultSpaceRepository(
         _spaces.value = _spaces.value.filterNot { it.id == spaceId }
     }
 
+    override fun notifySpaceMutated(spaceId: String) {
+        _spaces.value = _spaces.value.map { space ->
+            if (space.id == spaceId) {
+                when (space) {
+                    is com.example.ortakgaleri.domain.model.Folder ->
+                        space.copy(rootAlbum = space.rootAlbum.copyTree())
+                    is Event ->
+                        space.copy(rootAlbum = space.rootAlbum.copyTree())
+                }
+            } else {
+                space
+            }
+        }
+    }
+
     override fun refreshEventStates() {
         val now = clock.now()
         var changed = false
@@ -136,7 +151,7 @@ class DefaultSpaceRepository(
         if (idx >= 0) {
             val space = current[idx]
             space.rootAlbum.replaceMedia(updated)
-            _spaces.value = current.toList()
+            notifySpaceMutated(spaceId)
         }
     }
 }

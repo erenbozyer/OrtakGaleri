@@ -46,6 +46,7 @@ data class MainUiState(
     val commandEntries: List<CommandEntry> = emptyList(),
     val pendingUpload: Pair<LocalPhoto, List<QualityIssue>>? = null,
     val previewMedia: MediaItem? = null,
+    val isUploading: Boolean = false,
     val isDownloadingAll: Boolean = false,
     val statusMessage: String? = null,
     val isError: Boolean = false
@@ -284,19 +285,47 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun uploadDevicePhoto(uri: Uri) {
+    fun uploadDevicePhotos(uris: List<Uri>) {
         val spaceId = _uiState.value.selectedSpaceId ?: return
+        val albumId = _uiState.value.selectedAlbumId ?: return
+        if (uris.isEmpty()) return
+
         viewModelScope.launch {
-            runCatching {
-                val photo = withContext(Dispatchers.IO) { exifReader.readPhoto(uri) }
-                val issues = transferFacade.checkQuality(spaceId, listOf(photo))
-                if (issues.isNotEmpty()) {
-                    _uiState.update { it.copy(pendingUpload = photo to issues) }
-                } else {
-                    performUpload(photo)
+            _uiState.update { it.copy(isUploading = true) }
+            var uploadedCount = 0
+            var firstFlagged: Pair<LocalPhoto, List<QualityIssue>>? = null
+            var lastError: String? = null
+
+            for (uri in uris) {
+                runCatching {
+                    val photo = withContext(Dispatchers.IO) { exifReader.readPhoto(uri) }
+                    val issues = transferFacade.checkQuality(spaceId, listOf(photo))
+                    if (issues.isNotEmpty() && uris.size == 1) {
+                        firstFlagged = photo to issues
+                    } else {
+                        galleryActions.uploadPhoto(spaceId, albumId, photo)
+                        uploadedCount++
+                    }
+                }.onFailure {
+                    lastError = it.message
                 }
-            }.onFailure {
-                showMessage("Fotoğraf okunamadı: ${it.message}", isError = true)
+            }
+
+            _uiState.update {
+                it.copy(
+                    isUploading = false,
+                    pendingUpload = firstFlagged ?: it.pendingUpload
+                )
+            }
+
+            if (firstFlagged == null) {
+                if (uploadedCount > 0) {
+                    val msg = if (uploadedCount == 1) "Fotoğraf yüklendi."
+                    else "$uploadedCount fotoğraf yüklendi."
+                    showMessage(msg, isError = false)
+                } else if (lastError != null) {
+                    showMessage("Yükleme hatası: $lastError", isError = true)
+                }
             }
         }
     }

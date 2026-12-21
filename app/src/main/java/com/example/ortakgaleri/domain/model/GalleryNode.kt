@@ -97,4 +97,15 @@ class Album(
     override fun totalSizeBytes(): Long = children.sumOf { it.totalSizeBytes() }
 
     override fun flattenMedia(): List<MediaItem> = children.flatMap { it.flattenMedia() }
+
+    fun copyTree(): Album {
+        val cloned = Album(id = id, name = name, parentId = parentId)
+        for (child in children) {
+            when (child) {
+                is MediaItem -> cloned.add(child)
+                is Album -> cloned.add(child.copyTree())
+            }
+        }
+        return cloned
+    }
 }

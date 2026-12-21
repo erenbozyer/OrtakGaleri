@@ -47,7 +47,7 @@ class RealGalleryActions(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             backendFactory.remote().upsertAlbum(spaceId, newAlbum)
         }
-        spaceRepository.saveSpace(space)
+        spaceRepository.notifySpaceMutated(spaceId)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.AlbumCreated(spaceId, parent.id, newAlbum.id, newAlbum.name)
         )
@@ -79,7 +79,7 @@ class RealGalleryActions(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             backendFactory.remote().appendMedia(spaceId, targetAlbum.id, result.mediaItem)
         }
-        spaceRepository.updateMedia(spaceId, result.mediaItem)
+        spaceRepository.notifySpaceMutated(spaceId)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.MediaAdded(spaceId, targetAlbum.id, result.mediaItem)
         )
@@ -96,6 +96,7 @@ class RealGalleryActions(
             backendFactory.remote().deleteMedia(mediaId)
         }
         space.rootAlbum.remove(mediaId)
+        spaceRepository.notifySpaceMutated(spaceId)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.MediaDeleted(spaceId, mediaId)
         )
