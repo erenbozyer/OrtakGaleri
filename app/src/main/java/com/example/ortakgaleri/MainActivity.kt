@@ -2,6 +2,7 @@ package com.example.ortakgaleri
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,13 +57,26 @@ private fun OrtakGaleriRoot(viewModel: MainViewModel = hiltViewModel()) {
     val session = state.session
     val selectedSpace = state.spaces.firstOrNull { it.id == state.selectedSpaceId }
 
+    BackHandler(enabled = selectedSpace != null) {
+        if (state.previewMedia != null) {
+            viewModel.closePreview()
+        } else if (selectedSpace != null) {
+            val currentAlbum = selectedSpace.rootAlbum.findAlbum(state.selectedAlbumId ?: "")
+            if (currentAlbum != null && currentAlbum.id != selectedSpace.rootAlbum.id) {
+                viewModel.selectAlbum(currentAlbum.parentId ?: selectedSpace.rootAlbum.id)
+            } else {
+                viewModel.backToSpaces()
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             if (session != null) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Ortak Galeri", fontWeight = FontWeight.Bold)
+                            Text("Synchron Ortak Galeri", fontWeight = FontWeight.Bold)
                             Text(
                                 "${session.displayName} • ${session.role.displayName}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -148,7 +162,6 @@ private fun OrtakGaleriRoot(viewModel: MainViewModel = hiltViewModel()) {
                     isDownloadingAll = state.isDownloadingAll,
                     pendingUpload = state.pendingUpload,
                     previewMedia = state.previewMedia,
-                    getMediaBytes = viewModel::getMediaBytes,
                     onBackToSpaces = viewModel::backToSpaces,
                     onSelectAlbum = viewModel::selectAlbum,
                     onCreateSubAlbum = viewModel::createSubAlbum,

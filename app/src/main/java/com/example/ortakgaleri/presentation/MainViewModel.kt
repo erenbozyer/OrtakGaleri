@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ortakgaleri.data.backend.BackendFactory
-import com.example.ortakgaleri.data.backend.fake.FakeMediaStorage
 import com.example.ortakgaleri.data.facade.TransferFacade
 import com.example.ortakgaleri.domain.command.CommandEntry
 import com.example.ortakgaleri.domain.command.CommandQueue
@@ -111,12 +110,6 @@ class MainViewModel @Inject constructor(
     override fun onCleared() {
         folderChannel.unsubscribe(this)
         super.onCleared()
-    }
-
-    fun getMediaBytes(media: MediaItem): ByteArray? {
-        val fakeStorage = backendFactory.storage() as? FakeMediaStorage ?: return null
-        return fakeStorage.getCachedBytes(media.originalUrl)
-            ?: fakeStorage.getCachedBytes(media.thumbnailUrl)
     }
 
     fun refreshSpaces() {

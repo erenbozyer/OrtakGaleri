@@ -93,6 +93,15 @@ interface BackendFactory <<AbstractFactory>> {
   +realtime(): RealtimeChannel
   +remote(): RemoteDataSource
 }
-class FakeBackendFactory <<ConcreteFactory>>
-BackendFactory <|.. FakeBackendFactory
+class SupabaseBackendFactory <<ConcreteFactory>>
+class SupabaseAuthService
+class SupabaseMediaStorage
+class SupabaseRealtimeChannel
+class SupabaseRemoteDataSource
+
+BackendFactory <|.. SupabaseBackendFactory
+SupabaseBackendFactory --> SupabaseAuthService : creates
+SupabaseBackendFactory --> SupabaseMediaStorage : creates
+SupabaseBackendFactory --> SupabaseRealtimeChannel : creates
+SupabaseBackendFactory --> SupabaseRemoteDataSource : creates
 @enduml

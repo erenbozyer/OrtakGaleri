@@ -9,9 +9,10 @@ participant "RetryUploader" as Retry
 participant "ThumbnailUploader" as Thumb
 participant "ExifExtractingUploader" as Exif
 participant "RawUploader" as Raw
-participant "FolderChannel" as Channel
+participant "SupabaseMediaStorage" as Storage
+participant "SupabaseRemoteDataSource" as Remote
 
-User -> VM : Fotoğraf seç / Örnek yükle
+User -> VM : Fotoğraf seçer (Photo Picker)
 VM -> Facade : checkQuality(spaceId, photos)
 Facade -> QC : analyze(batch, existing)
 QC --> Facade : issues[]
@@ -20,21 +21,24 @@ alt Uyarı varsa
 end
 
 VM -> Proxy : uploadPhoto(spaceId, albumId, photo)
-Proxy -> Proxy : Role & EventState kontrolü
+Proxy -> Proxy : Yönetici/Misafir rol & EventState kontrolü
 alt İzin yoksa
   Proxy --> VM : AccessDeniedException
 else İzin varsa
   Proxy -> Real : uploadPhoto(...)
   Real -> Retry : upload(photo, ctx)
   Retry -> Thumb : upload(photo, ctx)
+  Thumb -> Storage : putThumbnail(JPEG 480px)
+  Storage --> Thumb : thumbnailUrl
   Thumb -> Exif : upload(photo, ctx)
   Exif -> Raw : upload(photo, ctx)
+  Raw -> Storage : putOriginal(full bytes)
+  Storage --> Raw : originalUrl
   Raw --> Exif : UploadResult
   Exif --> Thumb : UploadResult
   Thumb --> Retry : UploadResult
   Retry --> Real : UploadResult
-  Real -> Channel : publish(MediaAdded)
-  Channel --> VM : onEvent(MediaAdded)
+  Real -> Remote : appendMedia(spaceId, albumId, mediaItem)
   Real --> Proxy : UploadResult
   Proxy --> VM : UploadResult
 end

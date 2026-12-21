@@ -56,7 +56,7 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Ortak Galeri",
+            text = "Synchron Ortak Galeri",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )

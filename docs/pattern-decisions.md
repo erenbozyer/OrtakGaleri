@@ -57,10 +57,10 @@ Bu doküman, **Ortak Galeri** uygulamasında kullanılan her tasarım kalıbın�
 - **Çözdüğü Sorun:** Yükleme ve toplu indirme işlemlerini nesneleştirerek kuyruğa almak, iptal etmek ve yeniden denemek.
 - **Nasıl Çalışır:** Misafir **"Tümünü İndir"** dediğinde klasördeki her fotoğraf için `DownloadCommand` oluşturulup `CommandQueue`'ya eklenir.
 
-### 2.8 Abstract Factory (`BackendFactory`, `FakeBackendFactory`)
-- **Dosyalar:** `data/backend/BackendFactory.kt`, `data/backend/fake/FakeBackendFactory.kt`
+### 2.8 Abstract Factory (`BackendFactory`, `SupabaseBackendFactory`)
+- **Dosyalar:** `data/backend/BackendFactory.kt`, `data/backend/supabase/SupabaseBackendFactory.kt`
 - **Çözdüğü Sorun:** Kimlik doğrulama (`AuthService`), dosya depolama (`MediaStorage`), gerçek zamanlı kanal (`RealtimeChannel`) ve veri kaynağını (`RemoteDataSource`) uyumlu bir aile olarak tek fabrikadan üretmek.
-- **Nasıl Çalışır:** Uygulama `FakeBackendFactory` ile internetsiz ve tek cihazda çalışır; ileride `SupabaseBackendFactory` yazıldığında `domain` ve `presentation` kodunda değişiklik gerekmez.
+- **Nasıl Sağladığı Fayda:** Uygulama geliştirme başında geçici bir bellek içi prototip fabrika üzerinde test edilmiş, ardından yalnızca `SupabaseBackendFactory` (`SupabaseAuthService`, `SupabaseMediaStorage`, `SupabaseRealtimeChannel`, `SupabaseRemoteDataSource`) yazılıp `AppModule.kt` içinde bağlanarak **domain ve presentation katmanlarında tek satır iş mantığı değiştirmeden** gerçek Supabase Postgres + Storage altyapısına geçilmiştir.
 
 ### 2.9 Destekleyici Kalıplar
 - **Builder + Factory Method (`domain/factory/EventBuilder.kt`):** `EventBuilder` başlangıç/bitiş zamanı ve 6 haneli kod doğrulaması yapar; `SpaceFactory` `Folder` ve `Event` üretimini soyutlar.

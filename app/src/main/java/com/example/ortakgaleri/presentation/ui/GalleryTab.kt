@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -84,7 +86,6 @@ fun GalleryTab(
     isDownloadingAll: Boolean,
     pendingUpload: Pair<LocalPhoto, List<QualityIssue>>?,
     previewMedia: MediaItem?,
-    getMediaBytes: (MediaItem) -> ByteArray?,
     onBackToSpaces: () -> Unit,
     onSelectAlbum: (String) -> Unit,
     onCreateSubAlbum: (String) -> Unit,
@@ -151,11 +152,21 @@ fun GalleryTab(
                     enabled = !isDownloadingAll
                 ) {
                     if (isDownloadingAll) {
-                        CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("İndiriliyor...", maxLines = 1)
                     } else {
-                        Icon(Icons.Default.Download, contentDescription = null)
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Tümünü İndir", maxLines = 1)
                     }
-                    Text(" Tümünü İndir")
                 }
             }
         }
@@ -221,7 +232,6 @@ fun GalleryTab(
                 items(mediaItems, key = { it.id }) { media ->
                     PhotoGridCard(
                         media = media,
-                        bytes = getMediaBytes(media),
                         onClick = { onOpenPreview(media) }
                     )
                 }
@@ -277,10 +287,6 @@ fun GalleryTab(
     }
 
     if (previewMedia != null) {
-        val bytes = remember(previewMedia.id) { getMediaBytes(previewMedia) }
-        val bitmap = remember(bytes) {
-            bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-        }
         AlertDialog(
             onDismissRequest = onClosePreview,
             title = { Text(previewMedia.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -289,16 +295,6 @@ fun GalleryTab(
                     if (previewMedia.originalUrl.startsWith("http")) {
                         AsyncImage(
                             model = previewMedia.originalUrl,
-                            contentDescription = previewMedia.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                        )
-                    } else if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap,
                             contentDescription = previewMedia.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -358,12 +354,8 @@ fun GalleryTab(
 @Composable
 private fun PhotoGridCard(
     media: MediaItem,
-    bytes: ByteArray?,
     onClick: () -> Unit
 ) {
-    val bitmap = remember(media.id, bytes?.size) {
-        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
     val gradient = cardGradients[(media.colorSeed.and(0x7fffffff)) % cardGradients.size]
 
     Card(
@@ -381,13 +373,6 @@ private fun PhotoGridCard(
                     val previewUrl = if (media.thumbnailUrl.endsWith(".webp")) media.originalUrl else media.thumbnailUrl
                     AsyncImage(
                         model = previewUrl,
-                        contentDescription = media.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
                         contentDescription = media.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

@@ -1,6 +1,6 @@
-# Ortak Galeri
+# Synchron Ortak Galeri
 
-Arkadaş grupları ve etkinlikler için geliştirilmiş, **Clean Architecture + MVVM** mimarisine sahip native Android (Kotlin + Jetpack Compose) fotoğraf paylaşım uygulamasıdır.
+Arkadaş grupları ve etkinlikler için geliştirilmiş, **Clean Architecture + MVVM** mimarisine ve **Supabase (Postgres + Storage)** bulut altyapısına sahip native Android (Kotlin + Jetpack Compose) fotoğraf paylaşım uygulamasıdır.
 
 ## Özellikler
 

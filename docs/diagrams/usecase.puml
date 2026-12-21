@@ -6,17 +6,17 @@ actor "Yönetici\n(Admin)" as Admin
 actor "Misafir\n(Guest)" as Guest
 actor "Zamanlayıcı\n(Clock)" as Timer
 
-rectangle "Ortak Galeri" {
+rectangle "Synchron Ortak Galeri" {
   usecase "Giriş Yap\n(Yönetici / Misafir)" as UC_Login
   usecase "Klasör / Etkinlik Oluştur\n(SpaceFactory / EventBuilder)" as UC_CreateSpace
   usecase "Klasör Sil\n(AccessControlProxy)" as UC_DeleteSpace
   usecase "Alt Albüm Oluştur\n(Composite)" as UC_SubAlbum
   usecase "Fotoğraf Sil\n(AccessControlProxy)" as UC_DeleteMedia
   usecase "6 Haneli Kodla Katıl" as UC_Join
-  usecase "Fotoğraf Yükle" as UC_Upload
+  usecase "Fotoğraf Yükle\n(Supabase Storage + Postgres)" as UC_Upload
   usecase "Kalite Kontrolü\n(QualityCheck)" as UC_Quality
-  usecase "EXIF Oku & Önizleme Üret\n(Decorator)" as UC_Decorators
-  usecase "Fotoğrafları Gör\n(OriginalMediaProxy)" as UC_View
+  usecase "EXIF Oku & JPEG Önizleme\n(Decorator)" as UC_Decorators
+  usecase "Fotoğrafları Gör\n(Coil + OriginalMediaProxy)" as UC_View
   usecase "Tek Tıkla Tümünü İndir\n(CommandQueue + MediaStore)" as UC_DownloadAll
   usecase "Emoji Reaksiyon Ekle\n(Flyweight)" as UC_React
   usecase "Süre Sonu Durum Geçişi\n(EventState)" as UC_Expire
