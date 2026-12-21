@@ -3,54 +3,44 @@ left to right direction
 skinparam packageStyle rectangle
 
 actor "Yönetici\n(Admin)" as Admin
-actor "Yükleyici\n(Uploader)" as Uploader
-actor "İzleyici\n(Viewer)" as Viewer
 actor "Misafir\n(Guest)" as Guest
 actor "Zamanlayıcı\n(Clock)" as Timer
 
-Admin --|> Uploader
-Uploader --|> Viewer
-Guest --|> Viewer
-
 rectangle "Ortak Galeri" {
-  usecase "Klasör Oluştur\n(SpaceFactory)" as UC_Folder
+  usecase "Giriş Yap\n(Yönetici / Misafir)" as UC_Login
+  usecase "Klasör / Etkinlik Oluştur\n(SpaceFactory / EventBuilder)" as UC_CreateSpace
+  usecase "Klasör Sil\n(AccessControlProxy)" as UC_DeleteSpace
   usecase "Alt Albüm Oluştur\n(Composite)" as UC_SubAlbum
-  usecase "Etkinlik Başlat\n(EventBuilder)" as UC_Event
+  usecase "Fotoğraf Sil\n(AccessControlProxy)" as UC_DeleteMedia
   usecase "6 Haneli Kodla Katıl" as UC_Join
   usecase "Fotoğraf Yükle" as UC_Upload
-  usecase "Kalite Kontrolü Yap\n(QualityCheck)" as UC_Quality
-  usecase "EXIF Oku\n(ExifExtractingUploader)" as UC_Exif
-  usecase "Önizleme Üret\n(ThumbnailUploader)" as UC_Thumb
-  usecase "Gecikmeli Kuyruğa Al\n(UploadCommand)" as UC_DelayUpload
-  usecase "Önizleme Görüntüle\n(OriginalMediaProxy)" as UC_Preview
-  usecase "Orijinali İndir\n(OriginalMediaProxy)" as UC_Download
-  usecase "Hızlı Ayıkla & Kuyruğa Al\n(DownloadCommand)" as UC_Triage
+  usecase "Kalite Kontrolü\n(QualityCheck)" as UC_Quality
+  usecase "EXIF Oku & Önizleme Üret\n(Decorator)" as UC_Decorators
+  usecase "Fotoğrafları Gör\n(OriginalMediaProxy)" as UC_View
+  usecase "Tek Tıkla Tümünü İndir\n(CommandQueue + MediaStore)" as UC_DownloadAll
   usecase "Emoji Reaksiyon Ekle\n(Flyweight)" as UC_React
-  usecase "En İyi 10 Listele\n(EngagementScorer)" as UC_Top10
-  usecase "Medya Sil\n(AccessControlProxy)" as UC_Delete
-  usecase "Etkinlik Durumunu İlerlet\nve Süre Sonu Temizliği" as UC_Expire
+  usecase "Süre Sonu Durum Geçişi\n(EventState)" as UC_Expire
 }
 
-Admin --> UC_Folder
-Admin --> UC_Event
-Admin --> UC_Delete
+Admin --> UC_Login
+Guest --> UC_Login
 
-Uploader --> UC_SubAlbum
-Uploader --> UC_Upload
+Admin --> UC_CreateSpace
+Admin --> UC_DeleteSpace
+Admin --> UC_SubAlbum
+Admin --> UC_DeleteMedia
+Admin --> UC_Upload
+Admin --> UC_View
+Admin --> UC_DownloadAll
 
 Guest --> UC_Join
 Guest --> UC_Upload
-
-Viewer --> UC_Preview
-Viewer --> UC_Download
-Viewer --> UC_Triage
-Viewer --> UC_React
-Viewer --> UC_Top10
+Guest --> UC_View
+Guest --> UC_DownloadAll
+Guest --> UC_React
 
 Timer --> UC_Expire
 
 UC_Upload ..> UC_Quality : <<include>>
-UC_Upload ..> UC_Exif : <<include>>
-UC_Upload ..> UC_Thumb : <<include>>
-UC_DelayUpload ..> UC_Upload : <<extend>>
+UC_Upload ..> UC_Decorators : <<include>>
 @enduml

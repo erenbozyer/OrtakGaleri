@@ -1,31 +1,21 @@
-# Ortak Galeri — Tasarım Kalıpları Odaklı Android Projesi
+# Ortak Galeri
 
-Arkadaş grupları ve etkinlikler için tasarlanmış, **Clean Architecture + MVVM** yapısında ve **Yazılım Tasarımı ve Mimarisi** dersindeki tasarım kalıplarını canlı olarak gösterebilen native Android (Kotlin + Jetpack Compose) uygulamasıdır.
+Arkadaş grupları ve etkinlikler için geliştirilmiş, **Clean Architecture + MVVM** mimarisine sahip native Android (Kotlin + Jetpack Compose) fotoğraf paylaşım uygulamasıdır.
 
-## Uygulamadaki Tasarım Kalıpları
+## Özellikler
 
-| Kalıp | Konum | Canlı Demo Yöntemi |
-|---|---|---|
-| **Composite** | `domain/model/GalleryNode.kt` (`Album`, `MediaItem`) | Alt albüm ekle ve üst klasörün özyinelemeli sayı/MB toplamını izle |
-| **State** | `domain/state/EventState.kt` (`Scheduled`, `Active`, `Ended`, `Expired`) | Üst bardaki **+12s / +72s** butonlarıyla etkinlik durumunu ilerlet |
-| **Strategy** | `domain/strategy/` (`StoragePolicy`, `QualityCheck`, `EngagementScorer`) | "Bulanık Test" / "Kopya Test" yükle veya Ayıklama sekmesinde "Strateji Değiştir" |
-| **Decorator** | `data/upload/UploadDecorators.kt` (`Retry → Thumbnail → Exif → Raw`) | Galeri sekmesinde fotoğraf yükle ve Decorator izini ekranda gör |
-| **Proxy** | `data/proxy/AccessControlProxy.kt` & `OriginalMediaProxy.kt` | Üst bardan **İzleyici** rolüne geçip yükleme/silme dene; önizlemeden **Orijinali İndir** |
-| **Observer** | `domain/observer/FolderChannel.kt` | Her ekleme/reaksiyon/durum geçişinde **Kalıplar** sekmesindeki canlı bildirimi gör |
-| **Command** | `domain/command/Command.kt` (`CommandQueue`, `UploadCommand`, `DownloadCommand`) | Ayıklama veya 10s gecikmeli yükleme ile kuyruktan **İptal / Tekrar** yap |
-| **Abstract Factory** | `data/backend/BackendFactory.kt` & `FakeBackendFactory.kt` | Sağlayıcı ailesi (`Auth`, `Storage`, `Realtime`, `Remote`) tek fabrikadan üretilir |
-| **Builder & Factory** | `domain/factory/EventBuilder.kt` (`SpaceFactory`, `EventBuilder`) | Alanlar sekmesinden **+ Etkinlik** / **+ Klasör** oluştur |
-| **Flyweight** | `domain/model/Reaction.kt` (`ReactionFlyweightFactory`) | Fotoğraf detayında emoji reaksiyon ekle |
-| **Facade** | `data/facade/TransferFacade.kt` | ViewModel yükleme/indirme/sıralamayı tek cephe üzerinden çağırır |
+- **Giriş Ekranı:** **Yönetici** (şifre: `1234`) ve **Misafir** (isim + opsiyonel 6 haneli klasör kodu) rolleri.
+- **Yönetici Yetkileri:** Klasör/etkinlik oluşturma ve silme, alt albüm ekleme, fotoğraf yükleme/silme.
+- **Misafir Yetkileri:** Fotoğraf yükleme, tam ekran görüntüleme, emoji reaksiyon ve **tek tıkla klasörün tümünü indirme** (`Pictures/OrtakGaleri/<Klasör>`).
 
-## APK Nasıl İndirilir? (GitHub Actions)
+## Rapor ve UML Dokümanları
 
-1. GitHub deposunda **Actions** sekmesine girin.
-2. En son yeşil **Android CI** çalışmasını açın.
-3. **Artifacts** bölümünden `app-debug` dosyasını indirip `.apk` dosyasını Android telefona kurun.
+- **Tasarım Kalıpları Rapor Rehberi (Hangi dosya/sınıfta ne kullanıldı):** [docs/pattern-decisions.md](docs/pattern-decisions.md)
+- **Kullanıcı Hikâyeleri:** [docs/user-stories.md](docs/user-stories.md)
+- **PlantUML Diyagramları:** `docs/diagrams/*.puml`
 
-## Dokümantasyon ve UML Diyagramları
+## APK İndirme (GitHub Actions)
 
-- Karar matrisi: `docs/pattern-decisions.md`
-- Kullanıcı hikâyeleri: `docs/user-stories.md`
-- PlantUML diyagramları: `docs/diagrams/*.puml`
+1. GitHub deposunda **Actions** sekmesini açın.
+2. En son yeşil **Android CI** çalışmasına girin.
+3. **Artifacts** altından `app-debug` dosyasını indirip `.apk` olarak kurun.

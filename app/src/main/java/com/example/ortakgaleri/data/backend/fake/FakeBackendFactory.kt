@@ -26,7 +26,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class FakeAuthService(
-    initialSession: UserSession = UserSession("user-admin", "Ahmet (Yönetici)", Role.ADMIN)
+    initialSession: UserSession = UserSession("user-admin", "Yönetici", Role.ADMIN)
 ) : AuthService {
     @Volatile
     private var current: UserSession = initialSession
@@ -55,6 +55,8 @@ class FakeMediaStorage : MediaStorage {
         store[url] = bytes
     }
 
+    fun getCachedBytes(url: String): ByteArray? = store[url]
+
     override suspend fun putOriginal(bucket: String, key: String, bytes: ByteArray): String {
         val url = "fake://$bucket/orig/$key"
         store[url] = bytes
@@ -68,7 +70,7 @@ class FakeMediaStorage : MediaStorage {
     }
 
     override suspend fun getOriginal(originalUrl: String): ByteArray {
-        delay(120) // Simulates fetching full-res asset only when requested by Proxy
+        delay(80)
         return store[originalUrl] ?: "FAKE_ORIGINAL_IMAGE_BYTES:$originalUrl".encodeToByteArray()
     }
 
@@ -107,11 +109,10 @@ class FakeRemoteDataSource(
             policy = PermanentArchivePolicy()
         )
         val balonlar = Album(id = "alb-balonlar", name = "Sabah Balonları", parentId = kapadokya.rootAlbum.id)
-        val yemek = Album(id = "alb-aksam", name = "Akşam Yemeği", parentId = kapadokya.rootAlbum.id)
 
         val item1 = MediaItem(
             id = "med-101",
-            name = "IMG_kapadokya_sunrise.jpg",
+            name = "Kapadokya_Gundogumu.jpg",
             sizeBytes = 4_250_000L,
             thumbnailUrl = "fake://archive-permanent/thumb/med-101",
             originalUrl = "fake://archive-permanent/orig/med-101",
@@ -122,8 +123,8 @@ class FakeRemoteDataSource(
             exifSummary = mapOf("Kamera" to "Pixel 9 Pro", "ISO" to "100", "Çözünürlük" to "4080x3072"),
             downloadCount = 4,
             reactions = listOf(
-                Reaction("user-2", ReactionFlyweightFactory.get("fire"), now),
-                Reaction("user-3", ReactionFlyweightFactory.get("heart"), now)
+                Reaction("guest-1", ReactionFlyweightFactory.get("fire"), now),
+                Reaction("guest-2", ReactionFlyweightFactory.get("heart"), now)
             ),
             widthPx = 4080,
             heightPx = 3072,
@@ -131,11 +132,11 @@ class FakeRemoteDataSource(
         )
         val item2 = MediaItem(
             id = "med-102",
-            name = "IMG_vadi_yuruyusu.jpg",
+            name = "Peri_Bacalari.jpg",
             sizeBytes = 3_180_000L,
             thumbnailUrl = "fake://archive-permanent/thumb/med-102",
             originalUrl = "fake://archive-permanent/orig/med-102",
-            uploaderId = "user-uploader",
+            uploaderId = "guest-1",
             capturedAt = now.minus(Duration.ofHours(4)),
             uploadedAt = now.minus(Duration.ofHours(3)),
             expiresAt = null,
@@ -146,37 +147,10 @@ class FakeRemoteDataSource(
             heightPx = 3024,
             colorSeed = 2
         )
-        val item3 = MediaItem(
-            id = "med-103",
-            name = "IMG_peri_bacalari.jpg",
-            sizeBytes = 5_100_000L,
-            thumbnailUrl = "fake://archive-permanent/thumb/med-103",
-            originalUrl = "fake://archive-permanent/orig/med-103",
-            uploaderId = "user-admin",
-            capturedAt = now.minus(Duration.ofHours(3)),
-            uploadedAt = now.minus(Duration.ofHours(2)),
-            expiresAt = null,
-            exifSummary = mapOf("Kamera" to "Sony A7 IV", "ISO" to "400", "Çözünürlük" to "6000x4000"),
-            downloadCount = 6,
-            reactions = listOf(
-                Reaction("user-2", ReactionFlyweightFactory.get("heart"), now),
-                Reaction("user-3", ReactionFlyweightFactory.get("fire"), now),
-                Reaction("user-4", ReactionFlyweightFactory.get("clap"), now)
-            ),
-            widthPx = 6000,
-            heightPx = 4000,
-            colorSeed = 3
-        )
 
         balonlar.add(item1)
-        balonlar.add(item2)
         kapadokya.rootAlbum.add(balonlar)
-        kapadokya.rootAlbum.add(yemek)
-        kapadokya.rootAlbum.add(item3)
-
-        storage.seed(item1.originalUrl, ByteArray(1024) { 1 })
-        storage.seed(item2.originalUrl, ByteArray(1024) { 2 })
-        storage.seed(item3.originalUrl, ByteArray(1024) { 3 })
+        kapadokya.rootAlbum.add(item2)
 
         val mezuniyet = SpaceFactory.createEvent {
             id("evt-mezuniyet")
@@ -184,13 +158,13 @@ class FakeRemoteDataSource(
             joinCode("202601")
             createdBy("user-admin")
             startsAt(now.minus(Duration.ofHours(1)))
-            endsAt(now.plus(Duration.ofHours(12)))
+            endsAt(now.plus(Duration.ofHours(24)))
             evaluationTime(now)
             storagePolicy(Temporary72hPolicy())
         }
         val eventPhoto = MediaItem(
             id = "med-201",
-            name = "IMG_kep_atma.jpg",
+            name = "Kep_Atma_Ani.jpg",
             sizeBytes = 3_900_000L,
             thumbnailUrl = "fake://temp-72h/thumb/med-201",
             originalUrl = "fake://temp-72h/orig/med-201",
@@ -206,7 +180,6 @@ class FakeRemoteDataSource(
             colorSeed = 4
         )
         mezuniyet.rootAlbum.add(eventPhoto)
-        storage.seed(eventPhoto.originalUrl, ByteArray(1024) { 4 })
 
         spaces[kapadokya.id] = kapadokya
         spaces[mezuniyet.id] = mezuniyet
@@ -239,19 +212,8 @@ class FakeBackendFactory(
     private val realtimeChannel = FakeRealtimeChannel(folderChannel)
     private val remoteDataSource = FakeRemoteDataSource(clock, mediaStorage)
 
-    override fun auth(): AuthService {
-        return authService
-    }
-
-    override fun storage(): MediaStorage {
-        return mediaStorage
-    }
-
-    override fun realtime(): RealtimeChannel {
-        return realtimeChannel
-    }
-
-    override fun remote(): RemoteDataSource {
-        return remoteDataSource
-    }
+    override fun auth(): AuthService = authService
+    override fun storage(): MediaStorage = mediaStorage
+    override fun realtime(): RealtimeChannel = realtimeChannel
+    override fun remote(): RemoteDataSource = remoteDataSource
 }

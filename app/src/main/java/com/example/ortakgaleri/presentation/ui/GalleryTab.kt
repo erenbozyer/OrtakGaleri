@@ -1,25 +1,32 @@
 package com.example.ortakgaleri.presentation.ui
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
@@ -30,8 +37,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,55 +52,51 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ortakgaleri.domain.model.Album
-import com.example.ortakgaleri.domain.model.Event
 import com.example.ortakgaleri.domain.model.LocalPhoto
 import com.example.ortakgaleri.domain.model.MediaItem
 import com.example.ortakgaleri.domain.model.QualityIssue
 import com.example.ortakgaleri.domain.model.ReactionFlyweightFactory
 import com.example.ortakgaleri.domain.model.Space
+import com.example.ortakgaleri.domain.model.UserSession
 
-private val swatchColors = listOf(
-    Color(0xFF264653),
-    Color(0xFF2A9D8F),
-    Color(0xFFE76F51),
-    Color(0xFF457B9D),
-    Color(0xFF6D597A),
-    Color(0xFFB56576)
+private val cardGradients = listOf(
+    listOf(Color(0xFF1B4965), Color(0xFF62B6CB)),
+    listOf(Color(0xFF264653), Color(0xFF2A9D8F)),
+    listOf(Color(0xFF457B9D), Color(0xFFA8DADC)),
+    listOf(Color(0xFF6D597A), Color(0xFFB56576))
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GalleryTab(
-    space: Space?,
+    session: UserSession,
+    space: Space,
     selectedAlbumId: String?,
-    cachedMediaIds: Set<String>,
-    lastUploadTrace: List<String>,
+    isDownloadingAll: Boolean,
     pendingUpload: Pair<LocalPhoto, List<QualityIssue>>?,
     previewMedia: MediaItem?,
-    previewOriginalBytesCount: Int?,
+    getMediaBytes: (MediaItem) -> ByteArray?,
+    onBackToSpaces: () -> Unit,
     onSelectAlbum: (String) -> Unit,
     onCreateSubAlbum: (String) -> Unit,
-    onUploadSample: (lowRes: Boolean, duplicate: Boolean) -> Unit,
-    onPickDevicePhoto: (android.net.Uri) -> Unit,
-    onConfirmPendingUpload: (delayed: Boolean) -> Unit,
+    onPickDevicePhoto: (Uri) -> Unit,
+    onConfirmPendingUpload: () -> Unit,
     onDismissPendingUpload: () -> Unit,
+    onDownloadAll: () -> Unit,
     onOpenPreview: (MediaItem) -> Unit,
     onClosePreview: () -> Unit,
-    onDownloadOriginal: (MediaItem) -> Unit,
+    onDownloadSingle: (MediaItem) -> Unit,
     onAddReaction: (mediaId: String, code: String) -> Unit,
     onDeleteMedia: (mediaId: String) -> Unit
 ) {
-    if (space == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Önce Alanlar sekmesinden bir klasör veya etkinlik seç.")
-        }
-        return
-    }
-
     val currentAlbum = space.rootAlbum.findAlbum(selectedAlbumId ?: space.rootAlbum.id) ?: space.rootAlbum
     val children = currentAlbum.children()
     val subAlbums = children.filterIsInstance<Album>()
@@ -106,158 +110,119 @@ fun GalleryTab(
         if (uri != null) onPickDevicePhoto(uri)
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${space.name} / ${currentAlbum.name}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (currentAlbum.id != space.rootAlbum.id) {
-                            TextButton(onClick = {
-                                onSelectAlbum(currentAlbum.parentId ?: space.rootAlbum.id)
-                            }) { Text("Üst Klasör") }
-                        }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = {
+                    if (currentAlbum.id != space.rootAlbum.id) {
+                        onSelectAlbum(currentAlbum.parentId ?: space.rootAlbum.id)
+                    } else {
+                        onBackToSpaces()
                     }
-
+                }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                }
+                Column {
                     Text(
-                        "Composite: bu albümde ${currentAlbum.mediaCount()} medya (${String.format("%.2f MB", currentAlbum.totalSizeBytes() / 1_000_000.0)})",
-                        style = MaterialTheme.typography.bodySmall
+                        currentAlbum.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (space is Event) {
-                        Text(
-                            "EventState: ${space.state.name} • ${space.state.description}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    Text(
+                        "${space.rootAlbum.mediaCount()} fotoğraf • Kod: ${space.joinCode}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(onClick = { onUploadSample(false, false) }) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                            Text(" Örnek Foto")
-                        }
-                        OutlinedButton(onClick = {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) {
-                            Text("Galeriden Seç")
-                        }
-                        OutlinedButton(onClick = { onUploadSample(true, false) }) {
-                            Text("Bulanık Test")
-                        }
-                        OutlinedButton(onClick = { onUploadSample(false, true) }) {
-                            Text("Kopya Test")
-                        }
-                        OutlinedButton(onClick = { showSubAlbumDialog = true }) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = null)
-                            Text(" Alt Albüm")
-                        }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = onDownloadAll,
+                    enabled = !isDownloadingAll
+                ) {
+                    if (isDownloadingAll) {
+                        CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Download, contentDescription = null)
                     }
+                    Text(" Tümünü İndir")
                 }
             }
         }
 
-        if (lastUploadTrace.isNotEmpty()) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Son Yükleme Decorator Zinciri:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                        lastUploadTrace.forEach { step ->
-                            Text("• $step", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                Text(" Fotoğraf Yükle")
+            }
+
+            if (session.role.canManageFolders) {
+                OutlinedButton(onClick = { showSubAlbumDialog = true }) {
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = null)
+                    Text(" Alt Albüm")
                 }
             }
         }
 
         if (subAlbums.isNotEmpty()) {
-            item {
-                Text("Alt Albümler (Composite)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            }
-            items(subAlbums, key = { it.id }) { sub ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectAlbum(sub.id) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null)
-                            Column {
-                                Text(sub.name, fontWeight = FontWeight.SemiBold)
-                                Text("${sub.mediaCount()} medya • ${String.format("%.1f MB", sub.totalSizeBytes() / 1_000_000.0)}", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                subAlbums.forEach { sub ->
+                    AssistChip(
+                        onClick = { onSelectAlbum(sub.id) },
+                        leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
+                        label = { Text("${sub.name} (${sub.mediaCount()})") }
+                    )
                 }
             }
         }
 
-        item {
-            Text("Fotoğraflar (${mediaItems.size})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        }
-
         if (mediaItems.isEmpty()) {
-            item {
-                Text("Bu albümde henüz fotoğraf yok veya süresi dolduğu için temizlendi.", style = MaterialTheme.typography.bodyMedium)
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Bu albümde henüz fotoğraf yok.\nYukarıdan fotoğraf yükleyebilirsiniz.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
-            items(mediaItems, key = { it.id }) { media ->
-                val isCached = cachedMediaIds.contains(media.id)
-                val color = swatchColors[(media.colorSeed.and(0x7fffffff)) % swatchColors.size]
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenPreview(media) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .height(64.dp)
-                                .fillMaxWidth(0.22f)
-                                .background(color, RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Image, contentDescription = null, tint = Color.White)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(media.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "${media.widthPx}x${media.heightPx} • ${String.format("%.1f MB", media.sizeBytes / 1_000_000.0)}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                if (isCached) "Proxy: Orijinal önbellekte" else "Proxy: Yalnızca Thumbnail yüklü",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isCached) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-                            )
-                            if (media.reactions.isNotEmpty()) {
-                                val summary = media.reactions.groupingBy { it.type.emoji }.eachCount()
-                                    .entries.joinToString(" ") { "${it.key}${it.value}" }
-                                Text(summary, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(mediaItems, key = { it.id }) { media ->
+                    PhotoGridCard(
+                        media = media,
+                        bytes = getMediaBytes(media),
+                        onClick = { onOpenPreview(media) }
+                    )
                 }
             }
         }
@@ -267,12 +232,12 @@ fun GalleryTab(
         var albumName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSubAlbumDialog = false },
-            title = { Text("Alt Albüm Ekle (Composite)") },
+            title = { Text("Yeni Alt Albüm") },
             text = {
                 OutlinedTextField(
                     value = albumName,
                     onValueChange = { albumName = it },
-                    label = { Text("Albüm Adı") },
+                    label = { Text("Alt Albüm Adı") },
                     singleLine = true
                 )
             },
@@ -280,7 +245,7 @@ fun GalleryTab(
                 Button(onClick = {
                     onCreateSubAlbum(albumName)
                     showSubAlbumDialog = false
-                }) { Text("Ekle") }
+                }) { Text("Oluştur") }
             },
             dismissButton = {
                 TextButton(onClick = { showSubAlbumDialog = false }) { Text("İptal") }
@@ -292,20 +257,17 @@ fun GalleryTab(
         val (photo, issues) = pendingUpload
         AlertDialog(
             onDismissRequest = onDismissPendingUpload,
-            title = { Text("Kalite Filtresi Uyarısı (Strategy)") },
+            title = { Text("Fotoğraf Uyarısı") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("'${photo.fileName}' için QualityCheck uyarı üretti:")
+                    Text("'${photo.fileName}' için kalite uyarısı:")
                     issues.forEach { issue ->
                         Text("• ${issue.reason}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { onConfirmPendingUpload(true) }) { Text("10s Gecikmeli") }
-                    Button(onClick = { onConfirmPendingUpload(false) }) { Text("Yine de Yükle") }
-                }
+                Button(onClick = onConfirmPendingUpload) { Text("Yine de Yükle") }
             },
             dismissButton = {
                 TextButton(onClick = onDismissPendingUpload) { Text("Vazgeç") }
@@ -314,28 +276,35 @@ fun GalleryTab(
     }
 
     if (previewMedia != null) {
-        val isCached = cachedMediaIds.contains(previewMedia.id)
+        val bytes = remember(previewMedia.id) { getMediaBytes(previewMedia) }
+        val bitmap = remember(bytes) {
+            bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        }
         AlertDialog(
             onDismissRequest = onClosePreview,
-            title = { Text(previewMedia.name) },
+            title = { Text(previewMedia.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("URL (Thumb): ${previewMedia.thumbnailUrl}", style = MaterialTheme.typography.bodySmall)
-                    Text("URL (Orijinal): ${previewMedia.originalUrl}", style = MaterialTheme.typography.bodySmall)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = previewMedia.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
                     Text(
-                        "Proxy Durumu: ${if (isCached) "Orijinal önbellekte (hızlı erişim)" else "Henüz sadece önizleme"}",
-                        fontWeight = FontWeight.SemiBold,
+                        "${previewMedia.widthPx}x${previewMedia.heightPx} • ${String.format("%.1f MB", previewMedia.sizeBytes / 1_000_000.0)}",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    if (previewOriginalBytesCount != null) {
-                        Text("Son indirilen boyut: $previewOriginalBytesCount B", style = MaterialTheme.typography.bodySmall)
+                    if (previewMedia.exifSummary.isNotEmpty()) {
+                        previewMedia.exifSummary.forEach { (k, v) ->
+                            Text("$k: $v", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
-                    Text("İndirilme: ${previewMedia.downloadCount} • EXIF:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                    previewMedia.exifSummary.forEach { (k, v) ->
-                        Text("  $k: $v", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text("Reaksiyon Ekle (Flyweight):", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ReactionFlyweightFactory.all().forEach { r ->
                             AssistChip(
@@ -347,20 +316,85 @@ fun GalleryTab(
                 }
             },
             confirmButton = {
-                Button(onClick = { onDownloadOriginal(previewMedia) }) {
+                Button(onClick = { onDownloadSingle(previewMedia) }) {
                     Icon(Icons.Default.Download, contentDescription = null)
-                    Text(" Orijinali İndir")
+                    Text(" İndir")
                 }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { onDeleteMedia(previewMedia.id) }) {
-                        Icon(Icons.Default.Delete, contentDescription = null)
-                        Text(" Sil")
+                    if (session.role.canDelete) {
+                        TextButton(onClick = { onDeleteMedia(previewMedia.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = null)
+                            Text(" Sil")
+                        }
                     }
                     TextButton(onClick = onClosePreview) { Text("Kapat") }
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PhotoGridCard(
+    media: MediaItem,
+    bytes: ByteArray?,
+    onClick: () -> Unit
+) {
+    val bitmap = remember(media.id, bytes?.size) {
+        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+    val gradient = cardGradients[(media.colorSeed.and(0x7fffffff)) % cardGradients.size]
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = media.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.linearGradient(gradient)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.padding(8.dp)) {
+                Text(
+                    media.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (media.reactions.isNotEmpty()) {
+                    val summary = media.reactions.groupingBy { it.type.emoji }.eachCount()
+                        .entries.joinToString(" ") { "${it.key}${it.value}" }
+                    Spacer(Modifier.height(2.dp))
+                    Text(summary, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
 }

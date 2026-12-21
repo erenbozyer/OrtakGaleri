@@ -28,6 +28,8 @@ import com.example.ortakgaleri.domain.time.MutableClock
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +38,7 @@ import org.junit.Test
 import java.time.Duration
 import java.time.Instant
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DataPatternsTest {
 
     private val baseNow = Instant.parse("2026-12-21T12:00:00Z")
@@ -119,35 +122,45 @@ class DataPatternsTest {
     }
 
     @Test
-    fun `access control proxy blocks viewer upload and enforces event state`() = runTest {
+    fun `access control proxy allows guest upload and blocks guest delete while enforcing event state`() = runTest {
         val clock = MutableClock(baseNow)
         val graph = buildContext(clock)
         val eventSpace = graph.spaceRepo.spaces.value.first { it.id == "evt-mezuniyet" }
         val photo = LocalPhoto("p1", "yeni.jpg", 1000L, 1200, 900, byteArrayOf(1, 2, 3))
 
-        graph.sessionManager.switchRole(UserSession("u-view", "İzleyici", Role.VIEWER))
-        val viewerDenied = runCatching {
+        // Unauthenticated session is denied
+        val unauthDenied = runCatching {
             graph.actions.uploadPhoto(eventSpace.id, eventSpace.rootAlbum.id, photo)
         }.exceptionOrNull()
-        assertTrue(viewerDenied is AccessDeniedException)
+        assertTrue(unauthDenied is AccessDeniedException)
 
-        graph.sessionManager.switchRole(UserSession("u-up", "Yükleyici", Role.UPLOADER))
+        // Guest can upload & download, but cannot delete media or folders
+        graph.sessionManager.login(UserSession("guest-1", "Misafir", Role.GUEST))
         val uploaded = graph.actions.uploadPhoto(eventSpace.id, eventSpace.rootAlbum.id, photo)
         assertEquals("yeni.jpg", uploaded.mediaItem.name)
 
-        // Uploader cannot delete
-        val deleteDenied = runCatching {
+        val deleteMediaDenied = runCatching {
             graph.actions.deleteMedia(eventSpace.id, uploaded.mediaItem.id)
         }.exceptionOrNull()
-        assertTrue(deleteDenied is AccessDeniedException)
+        assertTrue(deleteMediaDenied is AccessDeniedException)
+
+        val deleteSpaceDenied = runCatching {
+            graph.actions.deleteSpace(eventSpace.id)
+        }.exceptionOrNull()
+        assertTrue(deleteSpaceDenied is AccessDeniedException)
 
         // Advance time past event end -> EndedState blocks uploads
-        clock.advanceBy(Duration.ofHours(20))
+        clock.advanceBy(Duration.ofHours(30))
         graph.spaceRepo.refreshEventStates()
         val endedDenied = runCatching {
             graph.actions.uploadPhoto(eventSpace.id, eventSpace.rootAlbum.id, photo)
         }.exceptionOrNull()
         assertTrue(endedDenied is AccessDeniedException)
+
+        // Admin can delete space
+        graph.sessionManager.login(UserSession("user-admin", "Yönetici", Role.ADMIN))
+        graph.actions.deleteSpace(eventSpace.id)
+        assertTrue(graph.spaceRepo.findSpace(eventSpace.id) == null)
     }
 
     @Test
@@ -173,9 +186,10 @@ class DataPatternsTest {
     }
 
     @Test
-    fun `transfer facade ranks top ten items using selected scorer`() = runTest {
+    fun `transfer facade batch downloads all media in space and ranks top ten`() = runTest {
         val clock = MutableClock(baseNow)
         val graph = buildContext(clock)
+        graph.sessionManager.login(UserSession("guest-1", "Misafir", Role.GUEST))
         val queue = CommandQueue(clock, scope = this)
         val facade = TransferFacade(
             galleryActions = graph.actions,
@@ -185,7 +199,17 @@ class DataPatternsTest {
             clock = clock
         )
 
-        val ranked = facade.rankTopTen("evt-mezuniyet", WeightedEngagementScorer())
+        val firstSpace = graph.spaceRepo.spaces.value.first()
+        var downloadedCount = 0
+        val ids = facade.enqueueDownloadAllInSpace(firstSpace.id) { _, _ ->
+            downloadedCount++
+        }
+        advanceUntilIdle()
+
+        assertEquals(firstSpace.rootAlbum.mediaCount(), ids.size)
+        assertEquals(firstSpace.rootAlbum.mediaCount(), downloadedCount)
+
+        val ranked = facade.rankTopTen(firstSpace.id, WeightedEngagementScorer())
         assertTrue(ranked.isNotEmpty())
         assertTrue(ranked.first().second >= ranked.last().second)
     }

@@ -24,13 +24,15 @@ interface GalleryActions {
     suspend fun createSubAlbum(spaceId: String, parentAlbumId: String, name: String): Album
     suspend fun uploadPhoto(spaceId: String, albumId: String, photo: LocalPhoto): UploadResult
     suspend fun deleteMedia(spaceId: String, mediaId: String)
+    suspend fun deleteSpace(spaceId: String)
     suspend fun downloadOriginal(spaceId: String, mediaId: String): ByteArray
     suspend fun addReaction(spaceId: String, mediaId: String, reactionCode: String): Reaction
 }
 
 interface SessionManager {
-    val currentSession: StateFlow<UserSession>
-    fun switchRole(session: UserSession)
+    val currentSession: StateFlow<UserSession?>
+    fun login(session: UserSession)
+    fun logout()
 }
 
 interface SpaceRepository {
@@ -38,6 +40,7 @@ interface SpaceRepository {
     fun findSpace(spaceId: String): Space?
     fun findByJoinCode(code: String): Space?
     fun saveSpace(space: Space)
+    fun deleteSpace(spaceId: String)
     fun refreshEventStates()
     fun updateMedia(spaceId: String, updated: MediaItem)
 }

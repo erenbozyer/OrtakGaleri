@@ -48,12 +48,6 @@ class RealGalleryActions(
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.AlbumCreated(spaceId, parent.id, newAlbum.id, newAlbum.name)
         )
-        traceRecorder?.record(
-            timestamp = clock.now(),
-            patternName = "Composite + Observer",
-            component = "RealGalleryActions",
-            detail = "Alt albüm eklendi: '${newAlbum.name}' -> '${parent.name}'"
-        )
         return newAlbum
     }
 
@@ -61,6 +55,7 @@ class RealGalleryActions(
         val space = spaceRepository.findSpace(spaceId)
             ?: throw IllegalArgumentException("Alan bulunamadı: $spaceId")
         val session = sessionManager.currentSession.value
+            ?: throw AccessDeniedException("Önce giriş yapmalısınız.")
         val ctx = UploadContext(
             targetSpaceId = spaceId,
             targetAlbumId = albumId,
@@ -90,6 +85,14 @@ class RealGalleryActions(
         )
     }
 
+    override suspend fun deleteSpace(spaceId: String) {
+        val space = spaceRepository.findSpace(spaceId) ?: return
+        space.rootAlbum.flattenMedia().forEach { media ->
+            backendFactory.storage().delete(media.originalUrl)
+        }
+        spaceRepository.deleteSpace(spaceId)
+    }
+
     override suspend fun downloadOriginal(spaceId: String, mediaId: String): ByteArray {
         val space = spaceRepository.findSpace(spaceId)
             ?: throw IllegalArgumentException("Alan bulunamadı: $spaceId")
@@ -107,9 +110,11 @@ class RealGalleryActions(
             ?: throw IllegalArgumentException("Alan bulunamadı: $spaceId")
         val media = space.rootAlbum.findMedia(mediaId)
             ?: throw IllegalArgumentException("Medya bulunamadı: $mediaId")
+        val session = sessionManager.currentSession.value
+            ?: throw AccessDeniedException("Önce giriş yapmalısınız.")
         val type = ReactionFlyweightFactory.get(reactionCode)
         val reaction = Reaction(
-            userId = sessionManager.currentSession.value.userId,
+            userId = session.userId,
             type = type,
             createdAt = clock.now()
         )
@@ -119,18 +124,12 @@ class RealGalleryActions(
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.ReactionAdded(spaceId, mediaId, reaction)
         )
-        traceRecorder?.record(
-            timestamp = clock.now(),
-            patternName = "Flyweight + Observer",
-            component = "ReactionFlyweightFactory",
-            detail = "Paylaşılan '${type.emoji}' (${type.code}) eklendi (havuz=${ReactionFlyweightFactory.poolSize()})"
-        )
         return reaction
     }
 }
 
 /**
- * Protection Proxy pattern: Enforces Role permissions & EventState lifecycle rules
+ * Protection Proxy pattern: Enforces Role permissions (Admin / Guest) & EventState lifecycle rules
  * before delegating to RealGalleryActions.
  */
 class AccessControlProxy(
@@ -141,52 +140,52 @@ class AccessControlProxy(
     private val traceRecorder: PatternTraceRecorder? = null
 ) : GalleryActions {
 
+    private fun requireSession() =
+        sessionManager.currentSession.value ?: deny("auth", "Bu işlem için giriş yapmalısınız.")
+
     override suspend fun createSubAlbum(spaceId: String, parentAlbumId: String, name: String): Album {
-        val session = sessionManager.currentSession.value
-        if (!session.role.canUpload) {
-            deny("createSubAlbum", "${session.role.displayName} rolü alt albüm oluşturamaz.")
+        val session = requireSession()
+        if (!session.role.canManageFolders) {
+            deny("createSubAlbum", "Alt albümü yalnızca Yönetici oluşturabilir.")
         }
         return delegate.createSubAlbum(spaceId, parentAlbumId, name)
     }
 
     override suspend fun uploadPhoto(spaceId: String, albumId: String, photo: LocalPhoto): UploadResult {
-        val session = sessionManager.currentSession.value
+        val session = requireSession()
         if (!session.role.canUpload) {
-            deny("uploadPhoto", "${session.role.displayName} rolü fotoğraf yükleyemez.")
+            deny("uploadPhoto", "${session.role.displayName} fotoğraf yükleyemez.")
         }
         val space = spaceRepository.findSpace(spaceId)
         if (space is Event) {
             if (!space.state.canUpload()) {
-                deny("uploadPhoto", "Etkinlik '${space.state.name}' durumunda; yükleme kapalı.")
+                deny("uploadPhoto", "Etkinlik şu anda '${space.state.name}' durumunda; yükleme kapalı.")
             }
             if (session.role == Role.GUEST && !space.allowGuestUpload) {
                 deny("uploadPhoto", "Bu etkinlikte misafir yüklemesi kapalı.")
             }
         }
-        traceRecorder?.record(
-            timestamp = clock.now(),
-            patternName = "Proxy",
-            component = "AccessControlProxy",
-            detail = "Yükleme izni verildi: ${session.displayName} (${session.role.displayName})"
-        )
         return delegate.uploadPhoto(spaceId, albumId, photo)
     }
 
     override suspend fun deleteMedia(spaceId: String, mediaId: String) {
-        val session = sessionManager.currentSession.value
+        val session = requireSession()
         if (!session.role.canDelete) {
-            deny("deleteMedia", "${session.role.displayName} rolü medya silemez (sadece Yönetici).")
+            deny("deleteMedia", "Fotoğrafı yalnızca Yönetici silebilir.")
         }
-        traceRecorder?.record(
-            timestamp = clock.now(),
-            patternName = "Proxy",
-            component = "AccessControlProxy",
-            detail = "Silme izni verildi: ${session.displayName}"
-        )
         delegate.deleteMedia(spaceId, mediaId)
     }
 
+    override suspend fun deleteSpace(spaceId: String) {
+        val session = requireSession()
+        if (!session.role.canManageFolders) {
+            deny("deleteSpace", "Klasörü yalnızca Yönetici silebilir.")
+        }
+        delegate.deleteSpace(spaceId)
+    }
+
     override suspend fun downloadOriginal(spaceId: String, mediaId: String): ByteArray {
+        requireSession()
         val space = spaceRepository.findSpace(spaceId)
         if (space is Event && !space.state.canDownload()) {
             deny("downloadOriginal", "Etkinlik '${space.state.name}' durumunda; indirme kapalı.")
@@ -195,9 +194,10 @@ class AccessControlProxy(
     }
 
     override suspend fun addReaction(spaceId: String, mediaId: String, reactionCode: String): Reaction {
+        requireSession()
         val space = spaceRepository.findSpace(spaceId)
         if (space is Event && !space.state.canView()) {
-            deny("addReaction", "Etkinlik süresi doldu; reaksiyon eklenemez.")
+            deny("addReaction", "Etkinlik süresi doldu.")
         }
         return delegate.addReaction(spaceId, mediaId, reactionCode)
     }

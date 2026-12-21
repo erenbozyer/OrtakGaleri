@@ -2,14 +2,12 @@ package com.example.ortakgaleri.domain.model
 
 enum class Role(
     val displayName: String,
+    val canManageFolders: Boolean,
     val canUpload: Boolean,
-    val canDelete: Boolean,
-    val canManageEvent: Boolean
+    val canDelete: Boolean
 ) {
-    ADMIN("Yönetici", canUpload = true, canDelete = true, canManageEvent = true),
-    UPLOADER("Yükleyici", canUpload = true, canDelete = false, canManageEvent = false),
-    VIEWER("İzleyici", canUpload = false, canDelete = false, canManageEvent = false),
-    GUEST("Misafir", canUpload = true, canDelete = false, canManageEvent = false)
+    ADMIN("Yönetici", canManageFolders = true, canUpload = true, canDelete = true),
+    GUEST("Misafir", canManageFolders = false, canUpload = true, canDelete = false)
 }
 
 data class UserSession(

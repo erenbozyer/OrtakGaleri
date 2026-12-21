@@ -37,18 +37,11 @@ QualityCheck <|.. DuplicateNameOrSizeCheck
 QualityCheck <|.. MinResolutionCheck
 QualityCheck <|.. CompositeQualityCheck
 
-interface EngagementScorer <<Strategy>> {
-  +score(item: MediaItem): Int
-}
-class WeightedEngagementScorer <<ConcreteStrategy>>
-class ReactionFirstScorer <<ConcreteStrategy>>
-EngagementScorer <|.. WeightedEngagementScorer
-EngagementScorer <|.. ReactionFirstScorer
-
 interface GalleryActions <<Subject>> {
   +createSubAlbum(...)
   +uploadPhoto(...)
   +deleteMedia(...)
+  +deleteSpace(...)
   +downloadOriginal(...)
   +addReaction(...)
 }
@@ -87,12 +80,12 @@ class TransferFacade <<Facade>> {
   +checkQuality(...)
   +enqueueUpload(...)
   +enqueueDownload(...)
+  +enqueueDownloadAllInSpace(...)
   +rankTopTen(...)
 }
 TransferFacade --> GalleryActions
 TransferFacade --> CommandQueue
 TransferFacade --> QualityCheck
-TransferFacade --> EngagementScorer
 
 interface BackendFactory <<AbstractFactory>> {
   +auth(): AuthService

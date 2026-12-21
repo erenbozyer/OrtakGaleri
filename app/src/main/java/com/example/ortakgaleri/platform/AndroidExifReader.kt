@@ -37,7 +37,7 @@ class AndroidExifReader @Inject constructor(
             val exif = ExifInterface(stream)
             exif.getAttribute(ExifInterface.TAG_MODEL)?.let { exifTags["Kamera"] = it }
             exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { exifTags["Çekim"] = it }
-            exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)?.let { exifTags["ISO"] = it }
+            exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)?.let { exifTags["ISO"] = it }
             val w = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
             val h = exif.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)
             if (w > 0 && h > 0) {
@@ -55,38 +55,6 @@ class AndroidExifReader @Inject constructor(
             bytes = bytes,
             exifTags = exifTags,
             colorSeed = displayName.hashCode()
-        )
-    }
-
-    fun createSamplePhoto(
-        index: Int,
-        lowResolution: Boolean = false,
-        duplicateExisting: Boolean = false
-    ): LocalPhoto {
-        val fileName = if (duplicateExisting) {
-            "IMG_kapadokya_sunrise.jpg"
-        } else if (lowResolution) {
-            "IMG_bulanik_kucuk_$index.jpg"
-        } else {
-            "IMG_galeri_demo_$index.jpg"
-        }
-        val sizeBytes = if (duplicateExisting) 4_250_000L else (1_800_000L + index * 123_456L)
-        val width = if (lowResolution) 320 else 4032
-        val height = if (lowResolution) 240 else 3024
-
-        return LocalPhoto(
-            id = "loc-" + UUID.randomUUID().toString().take(8),
-            fileName = fileName,
-            sizeBytes = sizeBytes,
-            widthPx = width,
-            heightPx = height,
-            bytes = ByteArray(2048) { (index + it).toByte() },
-            exifTags = mapOf(
-                "Kamera" to "Pixel Demo",
-                "ISO" to "${100 + (index % 4) * 100}",
-                "Diyafram" to "f/1.8"
-            ),
-            colorSeed = index + 5
         )
     }
 }

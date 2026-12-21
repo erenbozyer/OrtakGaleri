@@ -13,15 +13,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,119 +39,129 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ortakgaleri.domain.model.Event
 import com.example.ortakgaleri.domain.model.Space
+import com.example.ortakgaleri.domain.model.UserSession
 
 @Composable
 fun SpacesTab(
+    session: UserSession,
     spaces: List<Space>,
-    selectedSpaceId: String?,
     onSelectSpace: (String) -> Unit,
     onCreateFolder: (name: String, temp72h: Boolean) -> Unit,
-    onCreateEvent: (name: String, startsInHours: Long, durationHours: Long, temp72h: Boolean) -> Unit,
-    onJoinByCode: (code: String, guestName: String) -> Unit
+    onCreateEvent: (name: String, durationHours: Long, temp72h: Boolean) -> Unit,
+    onDeleteSpace: (String) -> Unit,
+    onJoinByCode: (String) -> Unit
 ) {
     var showFolderDialog by remember { mutableStateOf(false) }
     var showEventDialog by remember { mutableStateOf(false) }
+    var spaceToDelete by remember { mutableStateOf<Space?>(null) }
     var joinCode by remember { mutableStateOf("") }
-    var guestName by remember { mutableStateOf("Misafir") }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("6 Haneli Kod ile Misafir Katılımı (Abstract Factory)", fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (session.role.canManageFolders) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { showFolderDialog = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Text(" Yeni Klasör")
+                    }
+                    OutlinedButton(onClick = { showEventDialog = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Event, contentDescription = null)
+                        Text(" Yeni Etkinlik")
+                    }
+                }
+            } else {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         OutlinedTextField(
                             value = joinCode,
-                            onValueChange = { joinCode = it.take(6) },
-                            label = { Text("Kod (ör. 202601)") },
+                            onValueChange = { joinCode = it.filter(Char::isDigit).take(6) },
+                            label = { Text("6 Haneli Klasör Kodu") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
-                            value = guestName,
-                            onValueChange = { guestName = it },
-                            label = { Text("Adın") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onJoinByCode(joinCode, guestName) }) {
+                        Button(onClick = {
+                            onJoinByCode(joinCode)
+                            joinCode = ""
+                        }) {
                             Text("Katıl")
-                        }
-                        OutlinedButton(onClick = { showFolderDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Text(" Klasör")
-                        }
-                        OutlinedButton(onClick = { showEventDialog = true }) {
-                            Icon(Icons.Default.Event, contentDescription = null)
-                            Text(" Etkinlik")
                         }
                     }
                 }
             }
         }
 
-        items(spaces, key = { it.id }) { space ->
-            val isSelected = space.id == selectedSpaceId
-            val totalCount = space.rootAlbum.mediaCount()
-            val totalMb = String.format("%.1f MB", space.rootAlbum.totalSizeBytes() / 1_000_000.0)
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelectSpace(space.id) },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surface
+        if (spaces.isEmpty()) {
+            item {
+                Text(
+                    "Henüz klasör yok.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+            }
+        } else {
+            items(spaces, key = { it.id }) { space ->
+                val count = space.rootAlbum.mediaCount()
+                val sizeMb = String.format("%.1f MB", space.rootAlbum.totalSizeBytes() / 1_000_000.0)
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectSpace(space.id) }
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             Icon(
                                 imageVector = if (space is Event) Icons.Default.Event else Icons.Default.Folder,
-                                contentDescription = null
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
                             )
-                            Text(space.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Column {
+                                Text(space.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "$count fotoğraf • $sizeMb • Kod: ${space.joinCode}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    if (space is Event) "${space.storagePolicy.displayName} • ${space.state.name}"
+                                    else space.storagePolicy.displayName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                         }
-                        Text("Kod: ${space.joinCode}", style = MaterialTheme.typography.labelLarge)
-                    }
 
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Composite: $totalCount medya • $totalMb | Politika: ${space.storagePolicy.displayName}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    if (space is Event) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AssistChip(
-                                onClick = { onSelectSpace(space.id) },
-                                label = { Text("State: ${space.state.name}") }
-                            )
-                            AssistChip(
-                                onClick = { onSelectSpace(space.id) },
-                                label = {
-                                    Text(
-                                        "Yükle:${if (space.state.canUpload()) "Açık" else "Kapalı"} • İndir:${if (space.state.canDownload()) "Açık" else "Kapalı"}"
-                                    )
-                                }
-                            )
+                        if (session.role.canManageFolders) {
+                            IconButton(onClick = { spaceToDelete = space }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Klasörü Sil",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
-                        Text(space.state.description, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -162,7 +173,7 @@ fun SpacesTab(
         var temp72 by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showFolderDialog = false },
-            title = { Text("Yeni Klasör (SpaceFactory)") },
+            title = { Text("Yeni Klasör") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -173,7 +184,7 @@ fun SpacesTab(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = temp72, onCheckedChange = { temp72 = it })
-                        Text("72 Saat Geçici Depolama (Strategy)")
+                        Text("72 saat sonra otomatik silinsin")
                     }
                 }
             },
@@ -191,12 +202,11 @@ fun SpacesTab(
 
     if (showEventDialog) {
         var name by remember { mutableStateOf("") }
-        var startsIn by remember { mutableStateOf("0") }
-        var duration by remember { mutableStateOf("6") }
+        var duration by remember { mutableStateOf("12") }
         var temp72 by remember { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { showEventDialog = false },
-            title = { Text("Yeni Etkinlik (EventBuilder)") },
+            title = { Text("Yeni Etkinlik") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -206,36 +216,43 @@ fun SpacesTab(
                         singleLine = true
                     )
                     OutlinedTextField(
-                        value = startsIn,
-                        onValueChange = { startsIn = it.filter(Char::isDigit) },
-                        label = { Text("Kaç saat sonra başlasın? (0 = şimdi)") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
                         value = duration,
                         onValueChange = { duration = it.filter(Char::isDigit) },
-                        label = { Text("Süre (saat)") },
+                        label = { Text("Etkinlik Süresi (Saat)") },
                         singleLine = true
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = temp72, onCheckedChange = { temp72 = it })
-                        Text("72 Saat Geçici Depolama (Strategy)")
+                        Text("72 saat geçici depolama")
                     }
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    onCreateEvent(
-                        name,
-                        startsIn.toLongOrNull() ?: 0L,
-                        duration.toLongOrNull() ?: 4L,
-                        temp72
-                    )
+                    onCreateEvent(name, duration.toLongOrNull() ?: 12L, temp72)
                     showEventDialog = false
                 }) { Text("Oluştur") }
             },
             dismissButton = {
                 TextButton(onClick = { showEventDialog = false }) { Text("İptal") }
+            }
+        )
+    }
+
+    if (spaceToDelete != null) {
+        val target = spaceToDelete!!
+        AlertDialog(
+            onDismissRequest = { spaceToDelete = null },
+            title = { Text("Klasörü Sil") },
+            text = { Text("'${target.name}' klasörünü ve içindeki tüm fotoğrafları silmek istediğinize emin misiniz?") },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteSpace(target.id)
+                    spaceToDelete = null
+                }) { Text("Sil") }
+            },
+            dismissButton = {
+                TextButton(onClick = { spaceToDelete = null }) { Text("Vazgeç") }
             }
         )
     }

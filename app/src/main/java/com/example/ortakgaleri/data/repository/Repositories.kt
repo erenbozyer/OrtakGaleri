@@ -21,18 +21,22 @@ class DefaultSessionManager(
     private val clock: Clock,
     private val traceRecorder: PatternTraceRecorder? = null
 ) : SessionManager {
-    private val _currentSession = MutableStateFlow(backendFactory.auth().currentUser())
-    override val currentSession: StateFlow<UserSession> = _currentSession.asStateFlow()
+    private val _currentSession = MutableStateFlow<UserSession?>(null)
+    override val currentSession: StateFlow<UserSession?> = _currentSession.asStateFlow()
 
-    override fun switchRole(session: UserSession) {
+    override fun login(session: UserSession) {
         backendFactory.auth().switchUser(session)
         _currentSession.value = session
         traceRecorder?.record(
             timestamp = clock.now(),
             patternName = "Proxy / Session",
             component = "DefaultSessionManager",
-            detail = "Aktif kullanıcı değiştirildi: ${session.displayName} (${session.role.displayName})"
+            detail = "Giriş yapıldı: ${session.displayName} (${session.role.displayName})"
         )
+    }
+
+    override fun logout() {
+        _currentSession.value = null
     }
 }
 
@@ -64,6 +68,10 @@ class DefaultSpaceRepository(
         _spaces.value = list
     }
 
+    override fun deleteSpace(spaceId: String) {
+        _spaces.value = _spaces.value.filterNot { it.id == spaceId }
+    }
+
     override fun refreshEventStates() {
         val now = clock.now()
         var changed = false
@@ -77,7 +85,6 @@ class DefaultSpaceRepository(
                 if (nextState != space.state) {
                     changed = true
                     if (nextState == ExpiredState) {
-                        // Clean up media items when temporary event expires
                         space.rootAlbum.flattenMedia().forEach { media ->
                             space.rootAlbum.remove(media.id)
                         }
