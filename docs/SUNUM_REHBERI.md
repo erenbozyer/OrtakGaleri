@@ -1,118 +1,101 @@
-# Sunum Rehberi — Synchron Ortak Galeri (Tasarım Kalıpları)
+# Sunum Rehberi — Synchron Ortak Galeri (Sözel Anlatım)
 
-Bu dosya, sunumda **"Hangi tasarım kalıbını nerede, nasıl ve ne amaçla kullandık?"** sorusuna akıcı, net ve teknik açıdan eksiksiz cevap verebilmen için hazırlanmıştır.
-
----
-
-## 1. Açılış Konuşması (30 Saniye)
-
-> *"Synchron Ortak Galeri, arkadaş grupları ve etkinlikler için geliştirilmiş Kotlin + Jetpack Compose tabanlı bir Android fotoğraf paylaşım uygulamasıdır. Projeyi Clean Architecture + MVVM mimarisiyle kurduk; `domain/` katmanını tamamen saf Kotlin olarak Android'den izole ettik ve veritabanı/depolama olarak Supabase (Postgres + Storage) kullandık. Tasarım kalıplarını 'olsun diye' değil, yalnızca gerçek bir mimari sorunu çözmek için kullandık."*
+Bu dosya, sunumda teknik dosya yollarına boğulmadan her tasarım kalıbını **"uygulamanın neresinde, hangi problemi çözdü, nasıl işe yaradı"** şeklinde doğal bir dille anlatabilmen için hazırlanmıştır.
 
 ---
 
-## 2. Çekirdek Tasarım Kalıpları (8 Adet)
+## 1. Kısa Açılış (Nasıl Başlarsın?)
 
-### 1. Composite
-- **Nerede?** `domain/model/GalleryNode.kt` (`GalleryNode` arayüzü, `Album` [Composite], `MediaItem` [Leaf])
-- **Ne Amaçla?** Klasör, alt albüm ve fotoğraf ağacına tek bir arayüz üzerinden davranabilmek.
-- **Nasıl Çalışıyor?**
-  - `MediaItem` (yaprak): `mediaCount() = 1`, `totalSizeBytes() = sizeBytes`, `flattenMedia() = listOf(this)`.
-  - `Album` (bileşik): Altındaki çocukların `mediaCount()`, `totalSizeBytes()` ve `flattenMedia()` değerlerini özyinelemeli (recursive) toplar.
-  - Misafir **"Tümünü İndir"** dediğinde `rootAlbum.flattenMedia()` tüm alt albümlerdeki fotoğrafları tek listede toplar.
-- **Sunum Cümlesi:** *"Klasör içinde sınırsız alt albüm ve fotoğraf olabildiği için, UI'da 'bu klasör mü fotoğraf mı' diye kontrol yazmak yerine Composite kalıbıyla ağacın tamamını tek arayüzden sayıyor, boyutlandırıyor ve toplu indiriyoruz."*
+> *"Geliştirdiğimiz **Synchron Ortak Galeri** uygulaması, arkadaş gruplarının ve etkinlik katılımcılarının fotoğraflarını kalite kaybı olmadan ortak bir alanda toplayıp tek tıkla indirebilmesini sağlıyor. Uygulamayı geliştirirken tasarım kalıplarını 'olsun diye' değil, doğrudan karşılaştığımız gerçek yazılım problemlerini çözmek için kullandık."*
 
 ---
 
-### 2. State
-- **Nerede?** `domain/state/EventState.kt` (`EventState`, `ScheduledState`, `ActiveState`, `EndedState`, `ExpiredState`)
-- **Ne Amaçla?** Zaman ayarlı etkinliklerin yaşam döngüsü boyunca (Başlamadı → Aktif → Bitti → Süresi Doldu) değişen yükleme/indirme izinlerini dağınık `if/when` blokları olmadan yönetmek.
-- **Nasıl Çalışıyor?**
-  - Her durum kendi `canUpload()`, `canDownload()`, `canView()` ve `next(now, startsAt, endsAt)` metodunu uygular.
-  - Zaman bağımlılığı `Clock` (`domain/time/Clock.kt`) arayüzüyle enjekte edildiği için durum geçişleri birim testlerinde deterministik test edilir.
-- **Sunum Cümlesi:** *"Etkinlik Aktifken yükleme açık, Bittiğinde sadece indirme açık, Süresi Dolduğunda her şey kapalı. Bu kuralları her serviste `if` ile kontrol etmek yerine State kalıbıyla her durumun kendi sınıfına verdik."*
+## 2. Hangi Kalıbı Nerede, Nasıl ve Ne Amaçla Kullandık?
+
+### 1. Composite (Ağaç Yapısı)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Uygulamada bir klasörün içinde hem doğrudan fotoğraflar hem de başka alt albümler olabiliyor; alt albümlerin içinde de yine fotoğraflar ve başka albümler bulunabiliyor.
+- **Ne Amaçla Kullandık?**
+  Misafir **"Tümünü İndir"** butonuna bastığında ya da ana ekranda bir klasörün toplam kaç fotoğraf ve kaç MB tuttuğu hesaplanırken *"bu öğe fotoğraf mı yoksa alt albüm mü"* diye ayrı ayrı kontrol yazmak yerine, **Composite** kalıbı sayesinde hem tekil fotoğrafa hem de alt albüme aynı şekilde davranabildik. Böylece tüm klasör ağacını tek bir çağrıyla dolaşıp sayabiliyor ve tek tıkla indirebiliyoruz.
 
 ---
 
-### 3. Strategy
-- **Nerede?**
-  - `domain/strategy/StoragePolicy.kt` (`Temporary72hPolicy`, `PermanentArchivePolicy`)
-  - `domain/strategy/QualityCheck.kt` (`DuplicateNameOrSizeCheck`, `MinResolutionCheck`, `CompositeQualityCheck`)
-  - `domain/strategy/EngagementScorer.kt` (`WeightedEngagementScorer`, `ReactionFirstScorer`)
-- **Ne Amaçla?** Değişebilen iş algoritmalarını (depolama süresi, yükleme öncesi kalite/kopya kontrolü, puanlama) mevcut kodu bozmadan değiştirilebilir tutmak (Açık-Kapalı Prensibi / OCP).
-- **Nasıl Çalışıyor?** Yükleme öncesi `TransferFacade.checkQuality(...)` seçili `QualityCheck` stratejisini çalıştırır; klasör/etkinlik oluşturulurken seçilen `StoragePolicy` dosyanın `expiresAt` tarihini belirler.
-- **Sunum Cümlesi:** *"72 saatlik geçici depolama ile kalıcı arşiv politikasını, ayrıca kopya/düşük çözünürlük kontrollerini Strategy kalıbıyla ayırdık; yeni bir kural eklemek için mevcut sınıflara dokunmuyoruz."*
+### 2. State (Durum Makinesi)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Etkinlik odalarının zamanla değişen bir ömrü var: etkinlik henüz başlamamış olabilir, aktif olabilir, süresi bitmiş olabilir ya da 72 saatlik bekleme süresi dolup tamamen kapanmış olabilir.
+- **Ne Amaçla Kullandık?**
+  *"Şu an fotoğraf yüklenebilir mi?"* veya *"İndirme açık mı?"* gibi kuralları uygulamanın her yerinde dağınık `if/else` bloklarıyla kontrol etmek yerine **State** kalıbını kullandık. Her durum kendi kurallarını biliyor; zaman ilerledikçe etkinlik bir sonraki duruma otomatik geçiyor ve izinler kendiliğinden güncelleniyor.
 
 ---
 
-### 4. Decorator
-- **Nerede?** `domain/repository/GalleryContracts.kt` (`MediaUploader`) ve `data/upload/UploadDecorators.kt` (`RawUploader`, `ExifExtractingUploader`, `ThumbnailUploader`, `RetryUploader`)
-- **Ne Amaçla?** Fotoğraf yükleme sürecindeki bağımsız adımları (EXIF okuma, 480px JPEG önizleme üretimi, hata durumunda yeniden deneme) birbirine karıştırmadan ve alt sınıf patlaması yaşamadan zincirlemek.
-- **Nasıl Çalışıyor?** `di/AppModule.kt` içinde zincir şu sırayla sarılır:
-  `RetryUploader(ThumbnailUploader(ExifExtractingUploader(RawUploader)))`
-  Her katman kendi işini yapıp `inner.upload(...)` çağrısına devreder.
-- **Sunum Cümlesi:** *"Yükleme işleminde EXIF okuma, küçük önizleme üretme ve ağ hatasında tekrar deneme adımlarını tek bir dev fonksiyona yazmak yerine Decorator ile katman katman sardık."*
+### 3. Strategy (Değiştirilebilir Kurallar)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Kullanıcı fotoğraf yüklerken kalite ve kopya kontrolünden geçiyor; ayrıca bir klasör açılırken verilerin 72 saat mi yoksa kalıcı mı tutulacağı seçiliyor.
+- **Ne Amaçla Kullandık?**
+  Bu kuralları doğrudan yükleme kodunun içine gömmek yerine **Strategy** kalıbıyla dışarıdan değiştirilebilir hale getirdik. Örneğin kopya fotoğraf kontrolü ile düşük çözünürlük kontrolü birbirinden bağımsız stratejiler olarak çalışıyor; yarın yeni bir filtre (örneğin bulanıklık kontrolü) eklemek istediğimizde mevcut yükleme koduna hiç dokunmadan yeni stratejiyi takabiliyoruz.
 
 ---
 
-### 5. Proxy (Protection + Virtual & Caching)
-- **Nerede?**
-  - **Protection Proxy:** `data/proxy/AccessControlProxy.kt` (`AccessControlProxy` → `RealGalleryActions`)
-  - **Virtual + Caching Proxy:** `data/proxy/OriginalMediaProxy.kt` (`OriginalMediaProxyManager`)
-- **Ne Amaçla?**
-  1. Rol ve etkinlik yetki kontrolünü gerçek iş mantığından ayırmak.
-  2. Orijinal yüksek boyutlu fotoğrafları liste ekranında indirmemek; yalnızca kullanıcı istediğinde çekip önbelleğe almak.
-- **Nasıl Çalışıyor?**
-  - `AccessControlProxy`, Yönetici (`ADMIN`) ve Misafir (`GUEST`) yetkilerini (`deleteSpace`, `deleteMedia`, `createSubAlbum` sadece Yönetici) ve `EventState` kurallarını kontrol eder; izin yoksa `AccessDeniedException` fırlatır.
-  - `OriginalMediaProxyManager`, indirilen orijinal baytları `ConcurrentHashMap` içinde önbellekler; aynı fotoğraf tekrar istenirse ağa çıkmadan önbellekten döner (MockK birim testinde `coVerify(exactly = 1)` ile kanıtlandı).
-- **Sunum Cümlesi:** *"İki farklı Proxy kullandık: `AccessControlProxy` Yönetici/Misafir yetkilerini gerçek servislerden izole ederken, `OriginalMediaProxyManager` orijinal fotoğrafı yalnızca indirme anında çekip önbellekleyerek veri tasarrufu sağlıyor."*
+### 4. Decorator (Katmanlı Yükleme Hattı)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Kullanıcı galeriden fotoğraf seçip **Yükle** dediğinde fotoğraf doğrudan sunucuya atılmıyor; önce EXIF bilgileri okunuyor, ardından liste ekranında hızlı açılması için küçük JPEG önizlemesi üretiliyor, en son orijinal dosya yükleniyor ve ağ hatası olursa işlem tekrar deneniyor.
+- **Ne Amaçla Kullandık?**
+  Tüm bu adımları tek bir devasa yükleme fonksiyonunun içine sıkıştırmak yerine **Decorator** kalıbıyla her adımı bağımsız bir katman olarak sardık. Böylece yeniden deneme, önizleme üretme ve EXIF okuma işlemleri birbirinden habersiz, temiz ve sırası kolayca değiştirilebilir şekilde çalışıyor.
 
 ---
 
-### 6. Observer
-- **Nerede?** `domain/observer/FolderChannel.kt` (`FolderChannel` [Subject], `FolderObserver` [Observer]) ve `presentation/MainViewModel.kt`
-- **Ne Amaçla?** Yeni fotoğraf yüklendiğinde, alt albüm eklendiğinde, reaksiyon bırakıldığında veya etkinlik durumu değiştiğinde UI katmanının veri katmanına sıkı bağlanmadan güncellenmesi.
-- **Nasıl Çalışıyor?** `RealGalleryActions` işlemleri bitirdiğinde `FolderChannel.publish(event)` ile olay yayınlar; abone olan `MainViewModel` ve diğer gözlemciler olayları alır.
-- **Sunum Cümlesi:** *"Veri katmanı UI'ı tanımadan `FolderChannel` üzerinden olay yayınlıyor; ViewModel abone olarak değişikliklerden haberdar oluyor."*
+### 5. Proxy (Yetki Koruması ve Önbellekli Önizleme)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Uygulamada iki farklı yerde karşımıza çıktı:
+  1. **Yetki Kontrolü (Protection Proxy):** Yönetici klasör ve fotoğraf silebilirken, Misafir sadece fotoğraf yükleyip indirebiliyor.
+  2. **Orijinal Fotoğraf İndirme (Virtual & Caching Proxy):** Galeri listesi açılırken yüksek boyutlu orijinal fotoğraflar hemen indirilmiyor; sadece hafif önizlemeler gösteriliyor.
+- **Ne Amaçla Kullandık?**
+  Yetki kontrollerini doğrudan klasör/fotoğraf işlemlerinin içine yazmak yerine araya bir **Protection Proxy** koyduk; böylece misafirin silme yapmaya çalışmasını iş mantığına ulaşmadan engelliyoruz. **Virtual Proxy** ise orijinal fotoğrafı yalnızca kullanıcı indir dediğinde sunucudan çekip önbelleğe alıyor; aynı fotoğraf tekrar istendiğinde ağa çıkmadan doğrudan önbellekten vererek hem hız hem veri tasarrufu sağlıyor.
 
 ---
 
-### 7. Command
-- **Nerede?** `domain/command/Command.kt` (`Command`, `UploadCommand`, `DownloadCommand`, `CommandQueue`)
-- **Ne Amaçla?** Yükleme ve toplu indirme işlemlerini nesneleştirerek kuyruğa almak, gecikmeli çalıştırmak, iptal etmek ve hata durumunda yeniden denemek.
-- **Nasıl Çalışıyor?** Misafir **"Tümünü İndir"** butonuna bastığında `TransferFacade`, klasördeki her fotoğraf için bir `DownloadCommand` üretip `CommandQueue.enqueue(...)` ile sıraya alır; kullanıcı isterse komutu `cancel(id)` veya `retry(id)` ile yönetebilir.
-- **Sunum Cümlesi:** *"Toplu indirme ve yükleme işlemlerini Command nesnelerine dönüştürüp `CommandQueue` üzerinden sıraya alıyoruz; böylece her işlem iptal edilebilir ve tekrar denenebilir hale geliyor."*
+### 6. Observer (Anlık Bildirim)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Bir kullanıcı yeni fotoğraf yüklediğinde, alt albüm eklediğinde veya bir fotoğrafa emoji bıraktığında ekranın bundan haberdar olması gerekiyor.
+- **Ne Amaçla Kullandık?**
+  Veri katmanının arayüz katmanını doğrudan tanımasına gerek kalmadan, gerçekleşen olayları yayınlayabilmesi için **Observer** kalıbını kullandık. Arayüz bu kanala abone oluyor ve bir değişiklik yayınlandığında gevşek bağlı (loosely coupled) şekilde güncelleniyor.
 
 ---
 
-### 8. Abstract Factory
-- **Nerede?** `data/backend/BackendFactory.kt` ve `data/backend/supabase/SupabaseBackendFactory.kt` (`SupabaseAuthService`, `SupabaseMediaStorage`, `SupabaseRealtimeChannel`, `SupabaseRemoteDataSource`)
-- **Ne Amaçla?** Kimlik doğrulama, dosya depolama, gerçek zamanlı kanal ve veritabanı erişimini uyumlu bir servis ailesi olarak tek bir fabrika arkasında soyutlamak.
-- **Projeye Somut Faydası (Çok Önemli!):**
-  > *"Projeye başlarken iş mantığını ve testleri bellek içi çalışan bir prototip fabrika üzerinde geliştirdik. Daha sonra gerçek çoklu cihaz paylaşımı için `SupabaseBackendFactory` sınıfını yazıp `AppModule.kt` içinde tek satırda bağladık. `domain/` ve `presentation/` katmanlarında **tek satır iş mantığı değiştirmeden** uygulamayı canlı Supabase Postgres + Storage'a taşıdık — Abstract Factory'nin gücü tam olarak budur."*
+### 7. Command (Kuyruğa Alma ve İptal)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Kullanıcı **"Tümünü İndir"** butonuna bastığında klasördeki tüm fotoğrafların sırayla indirilip telefon galerisine kaydedilmesi gerekiyor.
+- **Ne Amaçla Kullandık?**
+  Her indirme veya yükleme işini doğrudan çalıştırmak yerine **Command** kalıbıyla birer görev nesnesine dönüştürüp kuyruğa aldık. Bu sayede toplu indirme işlemlerini sıraya sokabiliyor, takip edebiliyor, gerektiğinde iptal edebiliyor veya hata alan bir indirmeyi yeniden deneyebiliyoruz.
 
 ---
 
-## 3. Destekleyici Kalıplar (4 Adet)
-
-| Kalıp | Dosya / Sınıf | Ne İşe Yarar? |
-|---|---|---|
-| **Builder** | `domain/factory/EventBuilder.kt` | Çok parametreli `Event` oluştururken bitiş > başlangıç tarihini ve 6 haneli sayısal kodu doğrular |
-| **Factory Method** | `domain/factory/EventBuilder.kt` (`SpaceFactory`) | `Folder` ve `Event` üretimini tek merkezden (`createFolder`, `createEvent`) yönetir |
-| **Flyweight** | `domain/model/Reaction.kt` (`ReactionFlyweightFactory`) | Emoji reaksiyon nesnelerini (`❤️`, `🔥`, `😂`, `👏`) bellekte paylaşarak tekrar nesne üretimini önler |
-| **Facade** | `data/facade/TransferFacade.kt` | `QualityCheck`, `AccessControlProxy` ve `CommandQueue` karmaşıklığını `MainViewModel`'den gizleyip tek arayüz sunar |
+### 8. Abstract Factory (Bulut Altyapısına Kolay Geçiş)
+- **Nerede ve Nasıl İşe Yaradı?**
+  Uygulamanın kimlik doğrulama, fotoğraf depolama ve veritabanı okuma/yazma işlemleri tek bir soyut fabrika arayüzü arkasına alındı.
+- **Ne Amaçla Kullandık (Projedeki En Büyük Faydası):**
+  Projeye başlarken iş kurallarını ve arayüzü hızlıca test edebilmek için geçici bir bellek içi yapı kullanmıştık. Ardından uygulamayı gerçek çoklu cihazda çalıştırmak için **Supabase** (Postgres + Storage) entegrasyonunu ekledik. Tüm veri servisleri **Abstract Factory** üzerinden üretildiği için, iş kurallarımızda ve ekranlarımızda **tek bir mantık değişikliği yapmadan** yalnızca fabrika sağlayıcısını değiştirerek tüm sistemi canlı Supabase bulutuna taşıyabildik.
 
 ---
 
-## 4. Bilerek Kullanılmayan Kalıplar (Hoca Sorarsa!)
+## 3. Küçük Ama Etkili Yardımcı Kalıplar
 
-- **Prototype:** Karmaşık derin kopyalama gerektiren bir nesne hiyerarşisi yok; Kotlin `data class.copy()` yeterli.
-- **Bridge:** Birbirinden bağımsız değişen iki ayrı soyutlama/implementasyon ekseni yok; arka uç değişimi için `BackendFactory` (Abstract Factory) yeterli.
+- **Builder & Factory Method:** Yeni bir etkinlik kurulurken bitiş saatinin başlangıçtan önce olmamasını ve davet kodunun 6 haneli sayı olmasını tek noktada doğrulamak için kullandık.
+- **Flyweight:** Fotoğraflara bırakılan `❤️`, `🔥`, `😂`, `👏` emoji reaksiyonlarının her seferinde bellekte yeniden üretilmemesi, tek bir havuzdan paylaşılması için kullandık.
+- **Facade:** Arayüzün kalite kontrolü, yetki koruması ve indirme kuyruğu gibi birden fazla yapıyı tek tek çağırmak zorunda kalmaması için araya tek bir sade giriş kapısı koyduk.
 
 ---
 
-## 5. Sunumda Canlı Demo Sırası (2 Dakika)
+## 4. Hoca "Neden Prototype veya Bridge Kullanmadınız?" Der İse
 
-1. **Giriş Ekranı:** Önce **Yönetici** (şifre: `1234`) ile gir → yeni bir klasör ve alt albüm oluştur, 6 haneli kodu göster (`Factory Method` + `Composite`).
-2. **Çoklu Fotoğraf Yükleme:** Galeriden 2–3 fotoğraf seçip yükle → EXIF + 480px JPEG önizleme + orijinal yükleme (`Decorator` + `Supabase Storage`).
-3. **Çıkış & Misafir Girişi:** Çıkış yap, **Misafir** olarak yanlış kod gir (hiç klasör görünmediğini göster), sonra doğru 6 haneli kodla katıl (`AccessControlProxy`).
-4. **Tek Tıkla Tümünü İndir:** Misafir ekranında **Tümünü İndir** butonuna bas → `Composite.flattenMedia()` + `CommandQueue` + `MediaStoreSaver` ile fotoğrafların telefon galerisine (`Pictures/OrtakGaleri`) kaydedildiğini göster.
+- **Prototype:** Karmaşık bir nesneyi sıfırdan kopyalamamızı gerektiren bir durum yoktu; Kotlin'in kendi kopyalama özelliği işimizi gördü.
+- **Bridge:** Birbirinden bağımsız değişen iki ayrı soyutlama eksenimiz yoktu; veri sağlayıcısını değiştirmek için Abstract Factory yeterli oldu.
+
+---
+
+## 5. Sunumda 2 Dakikalık Canlı Demo Sırası
+
+1. **Yönetici** olarak giriş yap → yeni bir klasör ve alt albüm oluştur, davet kodunu göster *(Factory Method + Composite)*.
+2. Galeriden **çoklu fotoğraf** seçip yükle → EXIF okuma, küçük önizleme ve orijinal yükleme adımlarının Supabase'e gitmesini anlat *(Decorator + Strategy)*.
+3. Çıkış yapıp **Misafir** olarak önce yanlış kod gir (hiçbir galeri görünmediğini göster), sonra doğru kodla katıl *(Protection Proxy)*.
+4. **Tümünü İndir** butonuna bas → fotoğrafların tek tıkla telefon galerisine kaydedildiğini göster *(Composite + Command + Virtual Proxy)*.
