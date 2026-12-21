@@ -41,6 +41,7 @@ interface SpaceRepository {
     fun findByJoinCode(code: String): Space?
     fun saveSpace(space: Space)
     fun deleteSpace(spaceId: String)
+    suspend fun syncFromRemote() {}
     fun refreshEventStates()
     fun updateMedia(spaceId: String, updated: MediaItem)
 }

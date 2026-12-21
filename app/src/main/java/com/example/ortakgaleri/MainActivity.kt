@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +71,12 @@ private fun OrtakGaleriRoot(viewModel: MainViewModel = hiltViewModel()) {
                         }
                     },
                     actions = {
+                        IconButton(onClick = viewModel::refreshSpaces) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Yenile"
+                            )
+                        }
                         IconButton(onClick = viewModel::logout) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,

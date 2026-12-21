@@ -44,6 +44,9 @@ class RealGalleryActions(
             parentId = parent.id
         )
         parent.add(newAlbum)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            backendFactory.remote().upsertAlbum(spaceId, newAlbum)
+        }
         spaceRepository.saveSpace(space)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.AlbumCreated(spaceId, parent.id, newAlbum.id, newAlbum.name)
@@ -66,7 +69,10 @@ class RealGalleryActions(
         val result = uploader.upload(photo, ctx)
         val targetAlbum = space.rootAlbum.findAlbum(albumId) ?: space.rootAlbum
         targetAlbum.add(result.mediaItem)
-        spaceRepository.saveSpace(space)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            backendFactory.remote().appendMedia(spaceId, targetAlbum.id, result.mediaItem)
+        }
+        spaceRepository.updateMedia(spaceId, result.mediaItem)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.MediaAdded(spaceId, targetAlbum.id, result.mediaItem)
         )
@@ -78,8 +84,11 @@ class RealGalleryActions(
             ?: throw IllegalArgumentException("Alan bulunamadı: $spaceId")
         val media = space.rootAlbum.findMedia(mediaId) ?: return
         backendFactory.storage().delete(media.originalUrl)
+        backendFactory.storage().delete(media.thumbnailUrl)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            backendFactory.remote().deleteMedia(mediaId)
+        }
         space.rootAlbum.remove(mediaId)
-        spaceRepository.saveSpace(space)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.MediaDeleted(spaceId, mediaId)
         )
@@ -89,8 +98,11 @@ class RealGalleryActions(
         val space = spaceRepository.findSpace(spaceId) ?: return
         space.rootAlbum.flattenMedia().forEach { media ->
             backendFactory.storage().delete(media.originalUrl)
+            backendFactory.storage().delete(media.thumbnailUrl)
         }
-        spaceRepository.deleteSpace(spaceId)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            spaceRepository.deleteSpace(spaceId)
+        }
     }
 
     override suspend fun downloadOriginal(spaceId: String, mediaId: String): ByteArray {
@@ -101,7 +113,6 @@ class RealGalleryActions(
         val bytes = originalProxy.loadOriginalBytes(media)
         val updated = media.copy(downloadCount = media.downloadCount + 1)
         spaceRepository.updateMedia(spaceId, updated)
-        spaceRepository.saveSpace(space)
         return bytes
     }
 
@@ -119,8 +130,10 @@ class RealGalleryActions(
             createdAt = clock.now()
         )
         val updated = media.copy(reactions = media.reactions + reaction)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            backendFactory.remote().addReaction(mediaId, reaction)
+        }
         spaceRepository.updateMedia(spaceId, updated)
-        spaceRepository.saveSpace(space)
         backendFactory.realtime().broadcast(
             GalleryDomainEvent.ReactionAdded(spaceId, mediaId, reaction)
         )

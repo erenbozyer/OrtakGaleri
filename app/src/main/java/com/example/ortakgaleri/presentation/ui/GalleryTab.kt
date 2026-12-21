@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.ortakgaleri.domain.model.Album
 import com.example.ortakgaleri.domain.model.LocalPhoto
 import com.example.ortakgaleri.domain.model.MediaItem
@@ -285,7 +286,17 @@ fun GalleryTab(
             title = { Text(previewMedia.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (bitmap != null) {
+                    if (previewMedia.originalUrl.startsWith("http")) {
+                        AsyncImage(
+                            model = previewMedia.originalUrl,
+                            contentDescription = previewMedia.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else if (bitmap != null) {
                         Image(
                             bitmap = bitmap,
                             contentDescription = previewMedia.name,
@@ -358,7 +369,14 @@ private fun PhotoGridCard(
                     .fillMaxWidth()
                     .aspectRatio(1f)
             ) {
-                if (bitmap != null) {
+                if (media.thumbnailUrl.startsWith("http")) {
+                    AsyncImage(
+                        model = media.thumbnailUrl,
+                        contentDescription = media.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (bitmap != null) {
                     Image(
                         bitmap = bitmap,
                         contentDescription = media.name,

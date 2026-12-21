@@ -1,6 +1,8 @@
 package com.example.ortakgaleri.data.backend
 
+import com.example.ortakgaleri.domain.model.Album
 import com.example.ortakgaleri.domain.model.MediaItem
+import com.example.ortakgaleri.domain.model.Reaction
 import com.example.ortakgaleri.domain.model.Space
 import com.example.ortakgaleri.domain.model.UserSession
 import com.example.ortakgaleri.domain.observer.GalleryDomainEvent
@@ -27,7 +29,11 @@ interface RealtimeChannel {
 interface RemoteDataSource {
     fun loadInitialSpaces(): List<Space>
     fun upsertSpace(space: Space)
+    fun deleteSpace(spaceId: String) {}
+    fun upsertAlbum(spaceId: String, album: Album) {}
     fun appendMedia(spaceId: String, albumId: String, item: MediaItem)
+    fun deleteMedia(mediaId: String) {}
+    fun addReaction(mediaId: String, reaction: Reaction) {}
 }
 
 /**

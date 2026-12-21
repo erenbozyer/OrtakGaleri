@@ -1,7 +1,8 @@
 package com.example.ortakgaleri.di
 
+import com.example.ortakgaleri.BuildConfig
 import com.example.ortakgaleri.data.backend.BackendFactory
-import com.example.ortakgaleri.data.backend.fake.FakeBackendFactory
+import com.example.ortakgaleri.data.backend.supabase.SupabaseBackendFactory
 import com.example.ortakgaleri.data.facade.TransferFacade
 import com.example.ortakgaleri.data.proxy.AccessControlProxy
 import com.example.ortakgaleri.data.proxy.OriginalMediaProxyManager
@@ -56,9 +57,13 @@ object AppModule {
     @Singleton
     fun provideBackendFactory(
         clock: Clock,
-        folderChannel: FolderChannel,
-        traceRecorder: PatternTraceRecorder
-    ): BackendFactory = FakeBackendFactory(clock, folderChannel, traceRecorder)
+        folderChannel: FolderChannel
+    ): BackendFactory = SupabaseBackendFactory(
+        supabaseUrl = BuildConfig.SUPABASE_URL,
+        apiKey = BuildConfig.SUPABASE_ANON_KEY,
+        clock = clock,
+        folderChannel = folderChannel
+    )
 
     @Provides
     @Singleton
@@ -75,7 +80,13 @@ object AppModule {
         folderChannel: FolderChannel,
         clock: Clock,
         traceRecorder: PatternTraceRecorder
-    ): SpaceRepository = DefaultSpaceRepository(backendFactory, folderChannel, clock, traceRecorder)
+    ): SpaceRepository = DefaultSpaceRepository(
+        backendFactory = backendFactory,
+        folderChannel = folderChannel,
+        clock = clock,
+        traceRecorder = traceRecorder,
+        loadSynchronously = false
+    )
 
     @Provides
     @Singleton

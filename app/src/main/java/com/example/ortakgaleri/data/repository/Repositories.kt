@@ -12,9 +12,11 @@ import com.example.ortakgaleri.domain.repository.SessionManager
 import com.example.ortakgaleri.domain.repository.SpaceRepository
 import com.example.ortakgaleri.domain.state.ExpiredState
 import com.example.ortakgaleri.domain.time.Clock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 class DefaultSessionManager(
     private val backendFactory: BackendFactory,
@@ -44,11 +46,21 @@ class DefaultSpaceRepository(
     private val backendFactory: BackendFactory,
     private val folderChannel: FolderChannel,
     private val clock: Clock,
-    private val traceRecorder: PatternTraceRecorder? = null
+    private val traceRecorder: PatternTraceRecorder? = null,
+    loadSynchronously: Boolean = true
 ) : SpaceRepository {
 
-    private val _spaces = MutableStateFlow(backendFactory.remote().loadInitialSpaces())
+    private val _spaces = MutableStateFlow(
+        if (loadSynchronously) backendFactory.remote().loadInitialSpaces() else emptyList()
+    )
     override val spaces: StateFlow<List<Space>> = _spaces.asStateFlow()
+
+    override suspend fun syncFromRemote() {
+        val loaded = withContext(Dispatchers.IO) {
+            backendFactory.remote().loadInitialSpaces()
+        }
+        _spaces.value = loaded
+    }
 
     override fun findSpace(spaceId: String): Space? =
         _spaces.value.firstOrNull { it.id == spaceId }
@@ -69,6 +81,7 @@ class DefaultSpaceRepository(
     }
 
     override fun deleteSpace(spaceId: String) {
+        backendFactory.remote().deleteSpace(spaceId)
         _spaces.value = _spaces.value.filterNot { it.id == spaceId }
     }
 

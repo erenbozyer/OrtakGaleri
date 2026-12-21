@@ -70,6 +70,7 @@ class MainViewModel @Inject constructor(
 
     init {
         folderChannel.subscribe(this)
+        refreshSpaces()
 
         viewModelScope.launch {
             spaceRepository.spaces.collect { list ->
@@ -117,6 +118,16 @@ class MainViewModel @Inject constructor(
             ?: fakeStorage.getCachedBytes(media.thumbnailUrl)
     }
 
+    fun refreshSpaces() {
+        viewModelScope.launch {
+            runCatching {
+                spaceRepository.syncFromRemote()
+            }.onFailure {
+                showMessage("Sunucuya bağlanılamadı: ${it.message}", isError = true)
+            }
+        }
+    }
+
     fun loginAsAdmin(name: String, password: String) {
         if (password != "1234") {
             showMessage("Yönetici şifresi hatalı (Demo şifre: 1234).", isError = true)
@@ -125,12 +136,14 @@ class MainViewModel @Inject constructor(
         val adminName = name.trim().ifBlank { "Yönetici" }
         sessionManager.login(UserSession("user-admin", adminName, Role.ADMIN))
         _uiState.update { it.copy(selectedSpaceId = null, selectedAlbumId = null) }
+        refreshSpaces()
     }
 
     fun loginAsGuest(name: String, joinCode: String) {
         viewModelScope.launch {
             val guest = backendFactory.auth().signInAnonymously(name.trim().ifBlank { "Misafir" })
             sessionManager.login(guest)
+            runCatching { spaceRepository.syncFromRemote() }
             val trimmedCode = joinCode.trim()
             if (trimmedCode.isNotEmpty()) {
                 val space = spaceRepository.findByJoinCode(trimmedCode)
@@ -189,17 +202,21 @@ class MainViewModel @Inject constructor(
             showMessage("Klasörü yalnızca Yönetici oluşturabilir.", isError = true)
             return
         }
-        runCatching {
-            val policy = if (temporary72h) Temporary72hPolicy() else PermanentArchivePolicy()
-            val folder = SpaceFactory.createFolder(
-                name = name,
-                createdBy = session.userId,
-                policy = policy
-            )
-            spaceRepository.saveSpace(folder)
-            showMessage("'${folder.name}' oluşturuldu (Davet Kodu: ${folder.joinCode}).", isError = false)
-        }.onFailure {
-            showMessage(it.message ?: "Klasör oluşturulamadı.", isError = true)
+        viewModelScope.launch {
+            runCatching {
+                val policy = if (temporary72h) Temporary72hPolicy() else PermanentArchivePolicy()
+                val folder = SpaceFactory.createFolder(
+                    name = name,
+                    createdBy = session.userId,
+                    policy = policy
+                )
+                withContext(Dispatchers.IO) {
+                    spaceRepository.saveSpace(folder)
+                }
+                showMessage("'${folder.name}' oluşturuldu (Davet Kodu: ${folder.joinCode}).", isError = false)
+            }.onFailure {
+                showMessage(it.message ?: "Klasör oluşturulamadı.", isError = true)
+            }
         }
     }
 
@@ -209,21 +226,25 @@ class MainViewModel @Inject constructor(
             showMessage("Etkinliği yalnızca Yönetici oluşturabilir.", isError = true)
             return
         }
-        runCatching {
-            val now = clock.now()
-            val policy = if (temporary72h) Temporary72hPolicy() else PermanentArchivePolicy()
-            val event = SpaceFactory.createEvent {
-                name(name)
-                createdBy(session.userId)
-                startsAt(now)
-                endsAt(now.plus(Duration.ofHours(durationHours.coerceAtLeast(1))))
-                evaluationTime(now)
-                storagePolicy(policy)
+        viewModelScope.launch {
+            runCatching {
+                val now = clock.now()
+                val policy = if (temporary72h) Temporary72hPolicy() else PermanentArchivePolicy()
+                val event = SpaceFactory.createEvent {
+                    name(name)
+                    createdBy(session.userId)
+                    startsAt(now)
+                    endsAt(now.plus(Duration.ofHours(durationHours.coerceAtLeast(1))))
+                    evaluationTime(now)
+                    storagePolicy(policy)
+                }
+                withContext(Dispatchers.IO) {
+                    spaceRepository.saveSpace(event)
+                }
+                showMessage("'${event.name}' etkinliği oluşturuldu (Kod: ${event.joinCode}).", isError = false)
+            }.onFailure {
+                showMessage(it.message ?: "Etkinlik oluşturulamadı.", isError = true)
             }
-            spaceRepository.saveSpace(event)
-            showMessage("'${event.name}' etkinliği oluşturuldu (Kod: ${event.joinCode}).", isError = false)
-        }.onFailure {
-            showMessage(it.message ?: "Etkinlik oluşturulamadı.", isError = true)
         }
     }
 
